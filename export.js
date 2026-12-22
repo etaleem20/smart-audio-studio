@@ -17,7 +17,7 @@
   if(plan.length>1600){msg('یہ رپورٹ بہت لمبی ہے؛ اسے دو حصوں میں محفوظ کریں۔');return}
   disposeResult();$('wavProgress').value=0;$('wavStart').disabled=true;$('wavCancel').hidden=false;parts=[];bytes=0;
   msg('آڈیو انجن تیار ہو رہا ہے۔');
-  try{worker=new Worker('./export-worker.js?v=8');resetTimer();
+  try{worker=new Worker('./export-worker.js?v=9');resetTimer();
    const instance=worker;
    instance.onmessage=({data:d})=>{
     if(worker!==instance)return;resetTimer();
