@@ -54,24 +54,30 @@ function controls(){$('play').disabled=playing&&!paused;$('pause').disabled=!pla
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
 function resetCaption(){live.className='';live.removeAttribute('lang');live.textContent=tr('عبارت چلنے پر یہاں نظر آئے گی۔');captionWords=[];setCaptionMode('ready')}
-function showCaption(text){live.className='is-current';live.lang=T.language(text);live.replaceChildren();captionWords=[];live.dataset.activeSentence='';for(const match of text.matchAll(/\S+|\s+/g)){if(/^\s+$/.test(match[0]))live.append(document.createTextNode(match[0]));else{const word=document.createElement('span');word.textContent=match[0];live.append(word);captionWords.push({start:match.index,end:match.index+match[0].length,word})}}setCaptionMode('line')}
+function showCaption(text){
+ live.className='is-current';live.lang=T.language(text);live.replaceChildren();
+ live.dataset.activeSentence='';
+ captionWords=[];
+ const segments=T.sentences(text);
+ if(!segments.length){live.textContent=text;setCaptionMode('line');return}
+ let cursor=0;
+ for(const s of segments){
+  if(s.index>cursor)live.append(document.createTextNode(text.slice(cursor,s.index)));
+  const span=document.createElement('span');span.className='caption-sentence';span.textContent=s.text;
+  live.append(span);captionWords.push({start:s.index,end:s.end,word:span});
+  cursor=s.end;
+ }
+ if(cursor<text.length)live.append(document.createTextNode(text.slice(cursor)));
+ setCaptionMode('line');
+}
 function highlightBoundary(index,estimated=false){
  if(!Number.isFinite(index))return;
- const full=live.textContent||'';
- const sentences=T.sentences(full);
- const currentSentence=sentences.find(s=>index>=s.index&&index<s.end)||sentences.at(-1);
- if(!currentSentence)return;
- // Highlight the entire spoken sentence rather than flashing every word.
- const key=currentSentence.index+':'+currentSentence.end;
- if(live.dataset.activeSentence===key)return;
- live.dataset.activeSentence=key;
- live.classList.add('word-mode');
- setCaptionMode('line');
- for(const x of captionWords){
-   const active=x.end>currentSentence.index&&x.start<currentSentence.end;
-   x.word.classList.toggle('spoken',x.end<=currentSentence.index);
-   x.word.classList.toggle('active-word',active);
- }
+ const hit=captionWords.find(x=>index>=x.start&&index<x.end)||captionWords.at(-1);
+ if(!hit)return;
+ if(live.dataset.activeSentence===String(hit.start))return;
+ live.dataset.activeSentence=String(hit.start);
+ live.classList.add('word-mode');setCaptionMode('line');
+ for(const x of captionWords)x.word.classList.toggle('active-word',x===hit);
 }
 function pieceLabel(){return paragraphLabel(paragraphDone,paragraphTotal)}
 
