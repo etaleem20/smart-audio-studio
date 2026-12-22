@@ -191,7 +191,7 @@ function playLocal(text,mode){
  })
 }
 $('category').addEventListener('change',()=>{
- selectedOutline=$('category').value==='all'?-1:Number($('category').value);updateSectionStats();
+ selectedOutline=$('category').value==='all'?-1:Number($('category').value);if(playing)stop(false);retryAt=0;retryText='';localResume=null;updateSectionStats();
  [...$('outlineList').children].forEach((b,i)=>b.classList.toggle('selected',i===selectedOutline));
 });
 $('listenCategory').onclick=()=>{
@@ -201,7 +201,7 @@ $('listenCategory').onclick=()=>{
  $('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});
  play();
 };
-$('play').onclick=play;$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
+$('play').onclick=()=>{if(!playing&&!paused){update();}play()};$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
 function getHistory(){try{const list=JSON.parse(localStorage.getItem('studio.history')||'[]');return Array.isArray(list)?list.filter(x=>x&&typeof x.text==='string'):[]}catch{return[]}}
 function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
 $('save').onclick=()=>{const t=$('source').value.trim();if(!t){state('محفوظ کرنے کے لیے عبارت نہیں۔',true);return}try{let list=getHistory();list.unshift({id:Date.now(),date:new Date().toISOString(),text:t,category:'عام عبارت'});localStorage.setItem('studio.history',JSON.stringify(list));renderHistory();state('عبارت اسی براؤزر میں محفوظ ہو گئی۔')}catch{state('مقامی اسٹوریج میں جگہ کم ہے۔',true)}};
