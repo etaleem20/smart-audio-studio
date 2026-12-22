@@ -43,14 +43,46 @@ function renderNano(n,seq){
  try{new Int32Array(n.HEAPU8.buffer,p,seq.length).set(seq.map(x=>vocab[x]));const status=n._nu_synthesize(p,seq.length,seed);if(status!==0)throw Error('Nano synthesis: '+status);const len=n._nu_pcm_length();if(!len)throw Error('Empty Urdu audio');return new Float32Array(n.HEAPU8.buffer,n._nu_pcm(),len).slice()}
  finally{n._nu_free(p);n._nu_free(seed)}
 }
-async function synthUr(text){
- const {es,n,max}=await loadNano(),parts=[];
- // Newlines are eliminated before phonemization; only genuine sentence marks may add a natural pause.
- const clean=text.normalize('NFKC').replace(/\p{Cf}|ـ/gu,'').replace(/\s+/g,' ').trim();
- for(const sentence of clean.split(/(?<=[۔!?؟.])\s+/).filter(x=>/\p{L}/u.test(x))){
-  for(const seq of runs(phones(phonemize(es,sentence)),max)){if(parts.length)parts.push(new Float32Array(960));parts.push(renderNano(n,seq))}
+// Explicit Urdu phone overrides: the vowel is specified even when eSpeak ignores an optional diacritic.
+const pronunciation={
+ 'بٹ':['b','ɪ','ʈ'], 'کوائن':['k','ɔ','ɪ','n'], 'کوائنز':['k','ɔ','ɪ','n','z'],
+ 'والٹ':['ʋ','aː','l','ɪ','ʈ'], 'والٹس':['ʋ','aː','l','ɪ','ʈ','s'],
+ 'محفوظ':['m','ə','h','f','uː','z'], 'سڈنی':['s','ɪ','ɖ','n','iː'],
+ 'کرپٹو':['k','r','ɪ','p','ʈ','oː'], 'مدد':['m','ə','d','ə','d'],
+ 'سود':['s','uː','d'], 'حجم':['h','ə','ɟ','m'],
+ 'مستحکم':['m','ʊ','s','t','ə','h','k','ɪ','m']
+};
+const wordKey=s=>s.normalize('NFKC').replace(/[\p{M}\p{P}\p{S}\p{Cf}]/gu,'');
+function corrected(m){const key=wordKey(m[0]);return key==='بٹ'&&!m[0].includes('ِ')?undefined:pronunciation[key]}
+function weightsFor(text){return [...text.matchAll(/\S+/g)].filter(x=>/[\p{L}\p{N}]/u.test(x[0])).map(x=>({index:x.index,weight:Math.max(1,[...wordKey(x[0])].length)}))}
+function cuesFor(weights,seconds,offset=0){const total=weights.reduce((a,b)=>a+b.weight,0)||1;let progress=0;return weights.map(x=>{const cue={index:x.index,at:offset+seconds*progress/total};progress+=x.weight;return cue})}
+function sentencePlan(es,sentence){
+ const matches=[...sentence.matchAll(/\S+/g)].filter(m=>/\p{L}/u.test(m[0]));
+ const clean=sentence.normalize('NFKC').replace(/\p{Cf}|ـ/gu,'');
+ let group=phones(phonemize(es,clean));
+ if(group.length===matches.length){
+  group=group.map((p,i)=>corrected(matches[i])||p);
+  return {group,weights:matches.map((m,i)=>({index:m.index,weight:Math.max(1,group[i].length)}))}
  }
- const length=parts.reduce((a,b)=>a+b.length,0),audio=new Float32Array(length);let pos=0;for(const p of parts){audio.set(p,pos);pos+=p.length}return {audio,sampling_rate:24000};
+ // Text/phone counts can differ for abbreviations. Keep normal connected phrases intact, except explicitly corrected words.
+ if(matches.some(m=>corrected(m))){
+  group=[];let plain=[];
+  const flush=()=>{if(plain.length){group.push(...phones(phonemize(es,plain.join(' '))));plain=[]}};
+  for(const m of matches){const override=corrected(m);if(override){flush();group.push(override)}else plain.push(m[0])}flush()
+ }
+ return {group,weights:weightsFor(sentence)}
+}
+async function synthUr(text){
+ const {es,n,max}=await loadNano(),parts=[],cues=[];let length=0;
+ for(const match of text.matchAll(/\S[\s\S]*?(?:[۔!?؟.](?=\s|$)|$)/g)){
+  const sentence=match[0];if(!/\p{L}/u.test(sentence))continue;
+  const {group,weights}=sentencePlan(es,sentence);
+  if(parts.length){parts.push(new Float32Array(840));length+=840}
+  const begin=length;for(const seq of runs(group,max)){const pcm=renderNano(n,seq);parts.push(pcm);length+=pcm.length}
+  cues.push(...cuesFor(weights.map(q=>({...q,index:q.index+match.index})),(length-begin)/24000,begin/24000))
+ }
+ const audio=new Float32Array(length);let pos=0;for(const p of parts){audio.set(p,pos);pos+=p.length}
+ return {audio,sampling_rate:24000,cues};
 }
 async function loadEnglish(){
  if(english)return english;
@@ -62,7 +94,7 @@ async function loadEnglish(){
 self.onmessage=async({data})=>{
  if(data?.type==='credit'){credits++;if(release){release();release=null}return}
  if(running||data?.type!=='generate')return;
- running=true;const {parts,speed,stream=false}=data;credits=stream?10:Infinity;let totalBytes=0;const loaded=new Set();
+ running=true;const {parts,speed,stream=false}=data;credits=stream?Math.min(48,Math.max(1,Number(data.credits)||48)):Infinity;let totalBytes=0;const loaded=new Set();
  try{
  for(let i=0;i<parts.length;i++){
   if(stream){while(credits<=0)await new Promise(r=>release=r);credits--}
@@ -71,9 +103,9 @@ self.onmessage=async({data})=>{
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
   const out=lang==='ur'?await synthUr(text):await (await loadEnglish())(text);
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
-  const silence=new ArrayBuffer(Math.round(StudioWav.rate*.035)*2);totalBytes+=audio.byteLength+silence.byteLength;
+  const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const silence=new ArrayBuffer(Math.round(StudioWav.rate*.035)*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
-  self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:performance.now()-started,seconds:audio.byteLength/(2*StudioWav.rate),lang},[audio,silence]);
+  self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:performance.now()-started,seconds,cues,lang},[audio,silence]);
  }
  self.postMessage({type:'done',totalBytes});
  }catch(e){self.postMessage({type:'error',reason:String(e?.message||e).slice(0,220)})}
