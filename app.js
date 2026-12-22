@@ -59,7 +59,7 @@ function highlightBoundary(index){if(!Number.isFinite(index))return;const hit=ca
 function pieceLabel(){return paragraphLabel(paragraphDone,paragraphTotal)}
 
 function clearWatch(){clearTimeout(watchdog);watchdog=null}
-function stop(show=true){token++;clearWatch();window.StudioLocal?.stop();localPlaying=false;paragraphDone=0;paragraphTotal=0;activePlan=[];try{synth?.cancel()}catch{}activeUtterance=null;playing=false;paused=false;controls();$('progress').value=0;$('part').textContent='';resetCaption();if(show){retryAt=0;retryText='';localResume=null;state('پڑھنا بند کر دیا۔')}}
+function stop(show=true){$('engineStats').textContent='';token++;clearWatch();window.StudioLocal?.stop();localPlaying=false;paragraphDone=0;paragraphTotal=0;activePlan=[];try{synth?.cancel()}catch{}activeUtterance=null;playing=false;paused=false;controls();$('progress').value=0;$('part').textContent='';resetCaption();if(show){retryAt=0;retryText='';localResume=null;state('پڑھنا بند کر دیا۔')}}
 function resumePlayback(){if(!paused)return;if(localPlaying){window.StudioLocal.resume();paused=false;controls();setCaptionMode('line');return}try{synth.resume();paused=false;controls();setCaptionMode(live.classList.contains('word-mode')?'word':'line');armWatch(token)}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}}
 function fail(id,msg){if(id!==token)return;retryAt=current;clearWatch();token++;try{synth?.cancel()}catch{}activeUtterance=null;playing=false;paused=false;controls();state(msg,true)}
 function armWatch(id){clearWatch();if(paused||!playing)return;
@@ -97,20 +97,22 @@ function play(){
 }
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const full=reportPlan(text,mode,300);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
- const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v7.'+l)!=='yes'}catch{return true}});
+ const full=reportPlan(text,mode,160);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v8.'+l)!=='yes'}catch{return true}});
  if(first.length){
   const ur=first.includes('ur'),en=first.includes('en');
-  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (~38 MB; compatibility fallback ~114 MB)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 38 MB؛ متبادل 114 MB)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
+  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (0.5 MB voice + pronunciation engine)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 500 KB کا وائس ماڈل اور تلفظ کا انجن)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
   if(!confirm(prompt))return
  }
  stop(false);const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
  window.StudioLocal.start(plan,Number($('rate').value),{
   buffering:()=>{if(id===token&&!paused)state('آڈیو تیار ہو رہی ہے۔')},
-  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem('studio.model.v7.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
+  stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&current===0)state('آڈیو تیار ہو رہی ہے۔')},
+  metric:d=>{if(id!==token)return;const speed=d.seconds/Math.max(.001,d.ms/1000);$('engineStats').textContent=(StudioUI.lang()==='en'?'Generation: ':'آڈیو بنانے کی رفتار: ')+speed.toFixed(2)+'× '+(StudioUI.lang()==='en'?'real time':'حقیقی وقت')+' · '+(d.ms/1000).toFixed(1)+'s / '+d.seconds.toFixed(1)+'s';},
+  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem('studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
   finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
   complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
-  error:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true)}
+  error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
  })
 }
 $('play').onclick=play;$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
