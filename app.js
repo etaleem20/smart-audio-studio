@@ -11,6 +11,10 @@ function voiceList(){
   const options=voices.filter(v=>v.lang.toLowerCase().startsWith(lang));
   if(options.length)el.add(new Option(tr('خودکار انتخاب'),''));
   el.add(new Option(tr(lang==='ur'?'اسٹوڈیو اردو آواز':'اسٹوڈیو انگریزی آواز'),'studio-local'));
+  if(lang==='ur'){
+   el.add(new Option(StudioUI.lang()==='en'?'Aegis — Female (Neural Urdu)':'Aegis — زنانہ (پاکستانی اردو)','ur_PK-aegis_female-medium'));
+   el.add(new Option(StudioUI.lang()==='en'?'Fasih V2 — Male (Neural Urdu)':'Fasih V2 — مردانہ (پاکستانی اردو)','ur_PK-fasih-medium'));
+  }
   for(const v of options){const name=v.name.toLowerCase();const female=/\b(female|woman|zira|heera|sara|samantha|victoria|zira)\b/i.test(name);const male=/\b(male|man|david|mark|daniel|alex)\b/i.test(name);const gender=female?' • '+(StudioUI.lang()==='en'?'Female (name-based)':'خاتون (نام کی بنیاد پر)'):male?' • '+(StudioUI.lang()==='en'?'Male (name-based)':'مرد (نام کی بنیاد پر)'):'';el.add(new Option(v.name+' ('+v.lang+')'+gender+(v.localService?' • '+tr('مقامی'):''),v.voiceURI));}
   if(options.length&&prev==='studio-local'&&saved[key]===undefined)el.value='';else if([...el.options].some(o=>o.value===prev))el.value=prev;else el.value=options.length?'':'studio-local';
  }
@@ -19,7 +23,10 @@ voiceList();synth?.addEventListener?.('voiceschanged',voiceList);
 function paragraphLabel(done,total){return StudioUI.lang()==='en'?done+' / '+total+' paragraphs read':total+' میں سے '+done+' پیراگراف مکمل'}
 function updateStats(){const t=$('source').value,n=t.trim()?t.trim().split(/\s+/).length:0,p=T.paragraphs(t).length;$('count').textContent=StudioUI.lang()==='en'?n+' words · '+p+' paragraphs':n+' الفاظ · '+p+' پیراگراف';$('estimate').textContent=StudioUI.lang()==='en'?'Estimated duration: '+Math.ceil(n/140)+' min':'تقریبی دورانیہ: '+Math.ceil(n/140)+' منٹ'}
 function update(){const t=$('source').value;updateStats();$('normalized').value=T.normalize(t,{clean:true,numbers:true,lang:$('lang').value})}
-function reportPlan(text,mode,limit){const original=$('source').value;const norm=T.normalize(original,{clean:true,numbers:true,lang:mode});return T.plan(norm.trim()===text.trim()?original:text,mode,limit)}
+function reportPlan(text,mode,limit){const original=$('source').value;const norm=T.normalize(original,{clean:true,numbers:true,lang:mode});const plan=T.plan(norm.trim()===text.trim()?original:text,mode,limit);if(!$('voiceUr').value.startsWith('ur_PK-'))return plan;
+ // One complete sentence per neural Urdu segment; preserve paragraph completion on the last sentence.
+ return plan.flatMap(p=>{if(p.lang!=='ur')return [p];const ss=T.sentences(p.text);return ss.map((s,i)=>({...p,text:s.text,completed:i===ss.length-1?p.completed:p.paragraph-1}))});
+}
 function persistDraft(){try{localStorage.setItem('studio.draft',$('source').value)}catch{}}
 function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(persistDraft,250)}
 
@@ -76,7 +83,7 @@ function outlineSelectedText(){
 function imported(t){stop(false);$('source').value=String(t);update();scanOutline();persistDraft();retryAt=0;retryText='';state('عبارت وصول ہو گئی۔')}
 $('source').addEventListener('input',()=>{if(playing)stop(false);retryAt=0;retryText='';localResume=null;update();scanOutline();saveDraftSoon();state('')});
 $('normalized').addEventListener('input',()=>{if(playing)stop(false);retryAt=0;retryText='';localResume=null});
-for(const k of settings)$(k).addEventListener('change',()=>{pref();if(k==='lang'){if(playing)stop(false);retryAt=0;retryText='';update()}});
+for(const k of settings)$(k).addEventListener('change',()=>{pref();if(k==='voiceUr'&&playing)stop(false);if(k==='lang'){if(playing)stop(false);retryAt=0;retryText='';update()}});
 window.addEventListener('pagehide',persistDraft);
 function sliders(){$('rateText').textContent=Number($('rate').value).toFixed(2)+'×';$('pitchText').textContent=Number($('pitch').value).toFixed(1)}sliders();$('rate').oninput=sliders;$('pitch').oninput=sliders;
 async function readClipboard(auto=false){
@@ -100,7 +107,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{
  let t=await f.text();if(/\.html?$/i.test(f.name)){const doc=new DOMParser().parseFromString(t,'text/html');doc.querySelectorAll('script,style,noscript').forEach(el=>el.remove());t=doc.body.textContent||''}imported(t)
  }catch{state('فائل نہیں پڑھی جا سکی۔',true)}finally{$('file').value=''}};
 $('clear').onclick=()=>{stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);update();retryAt=0;retryText=''};
-function decideVoice(lang){if($(lang==='ur'?'voiceUr':'voiceEn').value==='studio-local')return null;return voices.find(v=>v.voiceURI===$(lang==='ur'?'voiceUr':'voiceEn').value)||voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
+function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;return voices.find(v=>v.voiceURI===$(lang==='ur'?'voiceUr':'voiceEn').value)||voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
 function controls(){$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
@@ -171,9 +178,14 @@ function play(){
 }
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const full=reportPlan(text,mode,520);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const urduVoice=$('voiceUr').value,neural=urduVoice.startsWith('ur_PK-');const full=reportPlan(text,mode,520);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
  const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v8.'+l)!=='yes'}catch{return true}});
- if(first.length){
+ if(neural&&langs.includes('ur')){
+  let seen=false;try{seen=localStorage.getItem('studio.model.v17.'+urduVoice)==='yes'}catch{}
+  if(!seen&&!confirm(StudioUI.lang()==='en'?'First use of this neural voice downloads about 64 MB plus the engine. Continue?':'اس نئی آواز کی پہلی مرتبہ تقریباً 64 MB ماڈل اور انجن ڈاؤن لوڈ ہوگا۔ جاری رکھیں؟'))return;
+ }
+ if(first.filter(l=>l!=='ur'||!neural).length){
+  first=first.filter(l=>l!=='ur'||!neural);
   const ur=first.includes('ur'),en=first.includes('en');
   const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (0.5 MB voice + pronunciation engine)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 500 KB کا وائس ماڈل اور تلفظ کا انجن)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
   if(!confirm(prompt))return
@@ -181,14 +193,14 @@ function playLocal(text,mode){
  stop(false);const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
  window.StudioLocal.start(plan,Number($('rate').value),{
   buffering:d=>{if(id!==token||paused)return;if(!d?.hasAudio){state('آڈیو تیار ہو رہی ہے۔');return}const en=StudioUI.lang()==='en';state(en?'Buffering audio: '+Math.round(d.seconds)+' s ready · '+d.remaining+' s to start':'آڈیو ذخیرہ: '+Math.round(d.seconds)+' سیکنڈ تیار · آغاز تک '+d.remaining+' سیکنڈ')},
-  stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&!live.classList.contains('is-current')&&!lastStatus.startsWith('Buffering')&&!lastStatus.startsWith('آڈیو ذخیرہ'))state('آڈیو تیار ہو رہی ہے۔')},
+  stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state((StudioUI.lang()==='en'?'Voice model: ':'وائس ماڈل: ')+(d.percent||0)+'%');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&!live.classList.contains('is-current')&&!lastStatus.startsWith('Buffering')&&!lastStatus.startsWith('آڈیو ذخیرہ'))state('آڈیو تیار ہو رہی ہے۔')},
   metric:d=>{if(id!==token)return;const speed=d.seconds/Math.max(.001,d.ms/1000);$('engineStats').textContent=(StudioUI.lang()==='en'?'Generation: ':'آڈیو بنانے کی رفتار: ')+speed.toFixed(2)+'× '+(StudioUI.lang()==='en'?'real time':'حقیقی وقت')+' · '+(d.ms/1000).toFixed(1)+'s / '+d.seconds.toFixed(1)+'s';},
-  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem('studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
+  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem(meta.lang==='ur'&&neural?'studio.model.v17.'+urduVoice:'studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
   word:index=>{if(id===token&&!paused)highlightBoundary(index,true)},
   finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
   complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
- })
+ },urduVoice)
 }
 $('category').addEventListener('change',()=>{
  selectedOutline=$('category').value==='all'?-1:Number($('category').value);if(playing)stop(false);retryAt=0;retryText='';localResume=null;updateSectionStats();
