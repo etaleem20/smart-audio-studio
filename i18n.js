@@ -1,5 +1,8 @@
 (function(){
 const pairs={
+'تیز مطالعے کے لیے ڈیوائس کی آواز منتخب کریں۔ اسٹوڈیو آواز کی رفتار ڈیوائس پر منحصر ہے۔':'For fast playback, choose a device voice. Studio voice performance depends on your device.',
+'پہلی بار تقریباً 38 MB فی زبان اور اضافی انجن ڈاؤن لوڈ ہوگا۔ متبادل اردو ماڈل 114 MB ہو سکتا ہے۔':'First use downloads about 38 MB per language plus the engine. The fallback Urdu model may be 114 MB.',
+
 'آڈیو تیار ہو رہی ہے۔':'Preparing audio…',
 
 'اسٹوڈیو اردو آواز':'Studio Urdu voice','اسٹوڈیو انگریزی آواز':'Studio English voice','اسٹوڈیو کی ہر زبان میں ایک آواز ہے۔ دیگر آوازیں ڈیوائس سے دستیاب ہوتی ہیں۔ پہلی بار اسٹوڈیو آواز کے لیے وائی فائی بہتر ہے۔':'One Studio voice per language. Other voices depend on your device. Wi-Fi is recommended on first use.','اگلی عبارت تیار ہو رہی ہے۔':'Preparing the next phrase…',
