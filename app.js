@@ -54,8 +54,25 @@ function controls(){$('play').disabled=playing&&!paused;$('pause').disabled=!pla
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
 function resetCaption(){live.className='';live.removeAttribute('lang');live.textContent=tr('عبارت چلنے پر یہاں نظر آئے گی۔');captionWords=[];setCaptionMode('ready')}
-function showCaption(text){live.className='is-current';live.lang=T.language(text);live.replaceChildren();captionWords=[];for(const match of text.matchAll(/\S+|\s+/g)){if(/^\s+$/.test(match[0]))live.append(document.createTextNode(match[0]));else{const word=document.createElement('span');word.textContent=match[0];live.append(word);captionWords.push({start:match.index,end:match.index+match[0].length,word})}}setCaptionMode('line')}
-function highlightBoundary(index,estimated=false){if(!Number.isFinite(index))return;const hit=captionWords.find(x=>index>=x.start&&index<x.end);if(!hit)return;live.classList.add('word-mode');setCaptionMode(estimated?'timed':'word');for(const x of captionWords){x.word.classList.toggle('spoken',x.end<=index);x.word.classList.toggle('active-word',x===hit)}}
+function showCaption(text){live.className='is-current';live.lang=T.language(text);live.replaceChildren();captionWords=[];live.dataset.activeSentence='';for(const match of text.matchAll(/\S+|\s+/g)){if(/^\s+$/.test(match[0]))live.append(document.createTextNode(match[0]));else{const word=document.createElement('span');word.textContent=match[0];live.append(word);captionWords.push({start:match.index,end:match.index+match[0].length,word})}}setCaptionMode('line')}
+function highlightBoundary(index,estimated=false){
+ if(!Number.isFinite(index))return;
+ const full=live.textContent||'';
+ const sentences=T.sentences(full);
+ const currentSentence=sentences.find(s=>index>=s.index&&index<s.end)||sentences.at(-1);
+ if(!currentSentence)return;
+ // Highlight the entire spoken sentence rather than flashing every word.
+ const key=currentSentence.index+':'+currentSentence.end;
+ if(live.dataset.activeSentence===key)return;
+ live.dataset.activeSentence=key;
+ live.classList.add('word-mode');
+ setCaptionMode('line');
+ for(const x of captionWords){
+   const active=x.end>currentSentence.index&&x.start<currentSentence.end;
+   x.word.classList.toggle('spoken',x.end<=currentSentence.index);
+   x.word.classList.toggle('active-word',active);
+ }
+}
 function pieceLabel(){return paragraphLabel(paragraphDone,paragraphTotal)}
 
 function clearWatch(){clearTimeout(watchdog);watchdog=null}
@@ -70,7 +87,7 @@ function armWatch(id){clearWatch();if(paused||!playing)return;
 function play(){
  if(paused){resumePlayback();return}
  const t=$('normalized').value.trim();if(!t){state('پہلے عبارت درج کریں۔',true);return}
- const mode=$('lang').value,plan=reportPlan(t,mode,320),chunks=plan.map(p=>p.text);if(!chunks.length){state('پہلے عبارت درج کریں۔',true);return}
+ const mode=$('lang').value,plan=reportPlan(t,mode,520),chunks=plan.map(p=>p.text);if(!chunks.length){state('پہلے عبارت درج کریں۔',true);return}
  voiceList();const langFor=(x,i)=>plan[i].lang;
  const selected=new Map([...new Set(chunks.map(langFor))].map(l=>[l,decideVoice(l)]));
  const missing=[...selected].filter(([,v])=>!v).map(([l])=>l);
@@ -97,7 +114,7 @@ function play(){
 }
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const full=reportPlan(text,mode,160);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const full=reportPlan(text,mode,520);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
  const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v8.'+l)!=='yes'}catch{return true}});
  if(first.length){
   const ur=first.includes('ur'),en=first.includes('en');
