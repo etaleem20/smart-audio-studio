@@ -12,7 +12,7 @@ function voiceList(){
   if(options.length)el.add(new Option(tr('خودکار انتخاب'),''));
   el.add(new Option(tr(lang==='ur'?'اسٹوڈیو اردو آواز':'اسٹوڈیو انگریزی آواز'),'studio-local'));
   for(const v of options)el.add(new Option(v.name+' ('+v.lang+')'+(v.localService?' • '+tr('مقامی'):''),v.voiceURI));
-  if([...el.options].some(o=>o.value===prev))el.value=prev;else el.value=options.length?'':'studio-local';
+  if(options.length&&prev==='studio-local'&&saved[key]===undefined)el.value='';else if([...el.options].some(o=>o.value===prev))el.value=prev;else el.value=options.length?'':'studio-local';
  }
 }
 voiceList();synth?.addEventListener?.('voiceschanged',voiceList);
@@ -70,8 +70,8 @@ function armWatch(id){clearWatch();if(paused||!playing)return;
 function play(){
  if(paused){resumePlayback();return}
  const t=$('normalized').value.trim();if(!t){state('پہلے عبارت درج کریں۔',true);return}
- const mode=$('lang').value,plan=reportPlan(t,mode,160),chunks=plan.map(p=>p.text);if(!chunks.length){state('پہلے عبارت درج کریں۔',true);return}
- voiceList();const langFor=x=>mode==='auto'?T.language(x):mode;
+ const mode=$('lang').value,plan=reportPlan(t,mode,320),chunks=plan.map(p=>p.text);if(!chunks.length){state('پہلے عبارت درج کریں۔',true);return}
+ voiceList();const langFor=(x,i)=>plan[i].lang;
  const selected=new Map([...new Set(chunks.map(langFor))].map(l=>[l,decideVoice(l)]));
  const missing=[...selected].filter(([,v])=>!v).map(([l])=>l);
  if(missing.length||!synth||typeof SpeechSynthesisUtterance!=='function'){
@@ -84,11 +84,11 @@ function play(){
  if(id!==token)return;clearWatch();
  if(current>=queue.length){activeUtterance=null;playing=false;paused=false;retryAt=0;retryText='';controls();$('progress').value=100;$('part').textContent=tr('مکمل عبارت پڑھ لی گئی۔');setCaptionMode('complete');$('part').textContent=paragraphLabel(paragraphTotal,paragraphTotal);state('');return}
  try{
-  const lang=langFor(queue[current]),v=selected.get(lang),u=new SpeechSynthesisUtterance(queue[current]);activeUtterance=u;u.voice=v;u.lang=v.lang;u.rate=Number($('rate').value);u.pitch=Number($('pitch').value);
-  $('progress').value=current/queue.length*100;$('part').textContent=pieceLabel();showCaption(queue[current]);
+  const lang=langFor(queue[current],current),v=selected.get(lang),u=new SpeechSynthesisUtterance(queue[current]);activeUtterance=u;u.voice=v;u.lang=v.lang;u.rate=Number($('rate').value);u.pitch=Number($('pitch').value);
+  $('progress').value=paragraphDone/Math.max(1,paragraphTotal)*100;$('part').textContent=pieceLabel();showCaption(queue[current]);
   u.onstart=()=>{if(id===token)armWatch(id)};
   u.onboundary=e=>{if(id===token){if(e.name!=='sentence')highlightBoundary(e.charIndex);armWatch(id)}};
-  u.onend=()=>{if(id===token&&activeUtterance===u){activeUtterance=null;clearWatch();if(activePlan[current+1]?.paragraph!==activePlan[current]?.paragraph)paragraphDone=activePlan[current]?.paragraph||paragraphDone;current++;retryAt=current;next()}};
+  u.onend=()=>{if(id===token&&activeUtterance===u){activeUtterance=null;clearWatch();paragraphDone=Math.max(paragraphDone,activePlan[current]?.completed||0);current++;retryAt=current;next()}};
   u.onerror=e=>{if(id===token)fail(id,(StudioUI.lang()==='en'?'Speech error: ':'آواز کی خرابی: ')+e.error)};
   armWatch(id);synth.speak(u)
  }catch{fail(id,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}
@@ -98,17 +98,17 @@ function play(){
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
  const full=reportPlan(text,mode,300);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
- const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.'+l)!=='yes'}catch{return true}});
+ const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v7.'+l)!=='yes'}catch{return true}});
  if(first.length){
   const ur=first.includes('ur'),en=first.includes('en');
-  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (~114 MB)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 114 MB)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
+  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (~38 MB; compatibility fallback ~114 MB)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 38 MB؛ متبادل 114 MB)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
   if(!confirm(prompt))return
  }
  stop(false);const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
  window.StudioLocal.start(plan,Number($('rate').value),{
   buffering:()=>{if(id===token&&!paused)state('آڈیو تیار ہو رہی ہے۔')},
-  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem('studio.model.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
-  finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;if(!next||next.paragraph!==meta.paragraph){paragraphDone=meta.paragraph;$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100}},
+  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem('studio.model.v7.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
+  finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
   complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
   error:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true)}
  })
