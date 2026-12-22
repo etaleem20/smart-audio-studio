@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ur" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V17 — آواز کی مطابقت کی جانچ</title>
+<style>body{font:16px system-ui;background:#101b32;color:#f5f7ff;max-width:680px;margin:40px auto;padding:16px;line-height:1.9}button{background:#f5ca4c;color:#172033;border:0;border-radius:9px;padding:12px 20px;font-weight:700;cursor:pointer}li{margin:10px 0}small{color:#cbd5e1}code{direction:ltr;unicode-bidi:embed}</style>
+<h1>V17 — آواز کی مطابقت</h1><p>یہ صرف براؤزر کی تکنیکی جانچ ہے۔ اس سے نئی آواز ڈاؤن لوڈ یا انسٹال نہیں ہوتی۔</p>
+<button id="run">جانچ شروع کریں</button><ul id="results"></ul>
+<p><small>آواز کا اصل ماڈل Piper ONNX ہے۔ اس کے لیے موزوں inference runtime اور اردو phonemizer کی الگ جانچ ضروری ہے۔</small></p>
+<script>
+const out=document.querySelector('#results');function line(k,v){const li=document.createElement('li');li.textContent=k+': '+v;out.append(li)}
+document.querySelector('#run').onclick=async()=>{
+out.replaceChildren();
+line('WebAssembly',typeof WebAssembly==='object'?'دستیاب':'دستیاب نہیں');
+line('Worker',typeof Worker==='function'?'دستیاب':'دستیاب نہیں');
+line('AudioContext',typeof (window.AudioContext||window.webkitAudioContext)==='function'?'دستیاب':'دستیاب نہیں');
+line('Secure context',isSecureContext?'ہاں':'نہیں');
+line('Memory (device hint)',navigator.deviceMemory?navigator.deviceMemory+' GB':'براؤزر نے نہیں بتایا');
+line('CPU threads (hint)',navigator.hardwareConcurrency||'نامعلوم');
+line('Cross-origin isolated',crossOriginIsolated?'ہاں':'نہیں');
+line('Model candidate','Aegis Female Urdu (Piper ONNX) — ابھی انجن میں شامل نہیں');
+line('نتیجہ','یہ ابتدائی قابلیت کی جانچ ہے، آواز کے معیار یا ماڈل کی مطابقت کی تصدیق نہیں');
+};
+</script></html>
