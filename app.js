@@ -44,18 +44,26 @@ function scanOutline(){
  selectedOutline=-1;
  const select=$('category');select.replaceChildren();select.add(new Option('مکمل عبارت سنیں','all'));
  sections.forEach((s,i)=>select.add(new Option((i+1)+'. '+s.title,String(i))));
- select.value='all';
+ select.value='all';updateSectionStats();
  const el=$('outlineList');el.replaceChildren();
  $('outlineHint').textContent=sections.length?sections.length+' عنوانات ملے۔ منتخب عنوان سے اسی حصے کی آواز سنیں۔':'کوئی واضح عنوان نہیں ملا؛ پوری عبارت سن سکتے ہیں۔';
  sections.forEach((s,i)=>{
   const btn=document.createElement('button');btn.type='button';btn.dir=s.lang==='ur'?'rtl':'ltr';
   btn.textContent=(i+1)+'. '+s.title;btn.onclick=()=>{
-   selectedOutline=i;$('category').value=String(i);
+   selectedOutline=i;$('category').value=String(i);updateSectionStats();
    for(const x of el.children)x.classList.remove('selected');
    btn.classList.add('selected');
    state('منتخب حصہ: '+s.title);
   };el.append(btn);
  });
+}
+function updateSectionStats(){
+ const part=outlineSelectedText();
+ const text=part||$('source').value;
+ const words=text.trim()?text.trim().split(/\s+/).length:0;
+ const paras=T.paragraphs(text).length;
+ const label=part?'منتخب عنوان':'مکمل عبارت';
+ $('sectionStats').textContent=label+' · '+words+' الفاظ · '+paras+' پیراگراف · تقریباً '+Math.ceil(words/140)+' منٹ';
 }
 function outlineSelectedText(){
  const chosen=$('category').value;
@@ -183,7 +191,7 @@ function playLocal(text,mode){
  })
 }
 $('category').addEventListener('change',()=>{
- selectedOutline=$('category').value==='all'?-1:Number($('category').value);
+ selectedOutline=$('category').value==='all'?-1:Number($('category').value);updateSectionStats();
  [...$('outlineList').children].forEach((b,i)=>b.classList.toggle('selected',i===selectedOutline));
 });
 $('listenCategory').onclick=()=>{
