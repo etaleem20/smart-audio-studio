@@ -1,7 +1,7 @@
 /* Buffered local speech. A bounded worker queue produces future phrases while audio plays. */
 (function(){
  let job=null;
- const START_SECONDS=35,START_PARTS=5,MAX_START_WAIT=60000;
+ const START_SECONDS=12,START_PARTS=2,MAX_START_WAIT=5000;
  function stop(){const j=job;job=null;if(!j)return;clearTimeout(j.timer);clearTimeout(j.startTimer);try{j.worker.terminate()}catch{}try{j.source?.stop()}catch{}j.ctx.close().catch(()=>{})}
  function pause(){if(!job)return;job.paused=true;clearTimeout(job.timer);clearTimeout(job.startTimer);job.startTimer=null;job.ctx.suspend().catch(()=>{})}
  function resume(){if(!job)return;const j=job;j.paused=false;j.ctx.resume().catch(()=>abort(j));if(!j.source)pump(j);if(!j.source&&!j.done)watch(j)}
@@ -15,13 +15,13 @@
    else{j.buffering=true;j.startedAt=0;j.hooks.buffering();watch(j)}
    return
   }
-  if(j.buffering&&!j.done){
+  if(j.buffering&&!j.done&&!j.hasPlayed){
    if(!j.startedAt)j.startedAt=Date.now();
    const seconds=j.pending.reduce((a,b)=>a+duration(b),0);
    const ready=seconds>=START_SECONDS||j.pending.length>=START_PARTS||Date.now()-j.startedAt>=MAX_START_WAIT;
    if(!ready){if(!j.startTimer)j.startTimer=setTimeout(()=>{j.startTimer=null;pump(j)},Math.max(0,MAX_START_WAIT-(Date.now()-j.startedAt)));watch(j);return}
   }
-  j.buffering=false;clearTimeout(j.startTimer);j.startTimer=null;clearTimeout(j.timer);
+  j.buffering=false;j.hasPlayed=true;clearTimeout(j.startTimer);j.startTimer=null;clearTimeout(j.timer);
   const {audio,silence,index}=j.pending.shift();
   try{
    const raw=new DataView(audio),n=audio.byteLength/2,buf=j.ctx.createBuffer(1,n+silence.byteLength/2,StudioWav.rate),dst=buf.getChannelData(0);
@@ -40,10 +40,10 @@
   try{
    ctx=new C();ctx.resume().catch(()=>{if(job?.ctx===ctx)abort(job)});
    worker=new Worker('./export-worker.js',{type:'module'});
-   const j=job={ctx,worker,plan,hooks,source:null,pending:[],paused:false,done:false,timer:null,startTimer:null,buffering:true,startedAt:0};
+   const j=job={ctx,worker,plan,hooks,source:null,pending:[],paused:false,done:false,timer:null,startTimer:null,buffering:true,hasPlayed:false,startedAt:0};
    worker.onmessage=({data:d})=>{
     if(job!==j)return;
-    if(d.type==='loading'||d.type==='model-progress'||d.type==='part'){if(!j.source)watch(j)}
+    if(d.type==='loading'||d.type==='fallback'||d.type==='model-progress'||d.type==='part'){if(!j.source)watch(j)}
     else if(d.type==='audio'){j.pending.push(d);pump(j)}
     else if(d.type==='done'){j.done=true;clearTimeout(j.timer);pump(j)}
     else if(d.type==='error'){console.warn('Studio voice:',d.reason);abort(j)}
