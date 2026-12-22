@@ -1,8 +1,8 @@
 (function(){
  const $=id=>document.getElementById(id),tr=StudioUI.tr,T=StudioText;
- let worker=null,parts=[],bytes=0,result=null,objectURL=null,lastMessage='',lastArgs=[],timeout=null;
+ let neural=false,worker=null,parts=[],bytes=0,result=null,objectURL=null,lastMessage='',lastArgs=[],timeout=null;
  function msg(key,...args){lastMessage=key;lastArgs=args;$('wavStatus').textContent=[tr(key),...args].join(' ')}
- function resetTimer(){clearTimeout(timeout);timeout=setTimeout(()=>failed('آڈیو بنانے میں رکاوٹ آئی۔ دوبارہ کوشش کریں۔'),60000)}
+ function resetTimer(){clearTimeout(timeout);timeout=setTimeout(()=>failed('آڈیو بنانے میں رکاوٹ آئی۔ دوبارہ کوشش کریں۔'),neural?180000:60000)}
  function cleanup(){clearTimeout(timeout);if(worker){worker.terminate();worker=null}$('wavStart').disabled=false;$('wavCancel').hidden=true;parts=[];bytes=0}
  function failed(key){cleanup();msg(key)}
  function disposeResult(){if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;result=null;$('wavDownload').hidden=true;$('wavPreview').hidden=true;$('wavPreview').removeAttribute('src');$('wavPreview').load()}
@@ -15,9 +15,10 @@
   const plan=typeof reportPlan==='function'?reportPlan(text,$('lang').value,300):stagedText(text,$('lang').value);
   if(!plan.length){msg('پہلے عبارت درج کریں۔');return}
   if(plan.length>1600){msg('یہ رپورٹ بہت لمبی ہے؛ اسے دو حصوں میں محفوظ کریں۔');return}
+  const urduVoice=$('voiceUr').value;neural=urduVoice.startsWith('ur_PK-');
   disposeResult();$('wavProgress').value=0;$('wavStart').disabled=true;$('wavCancel').hidden=false;parts=[];bytes=0;
   msg('آڈیو انجن تیار ہو رہا ہے۔');
-  try{worker=new Worker('./export-worker.js?v=9');resetTimer();
+  try{worker=new Worker('./export-worker.js?v=17');resetTimer();
    const instance=worker;
    instance.onmessage=({data:d})=>{
     if(worker!==instance)return;resetTimer();
@@ -31,7 +32,7 @@
     }else if(d.type==='error'){console.warn('Audio export:',d.reason);failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')}
    };
    instance.onerror=e=>{e.preventDefault();if(worker===instance)failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')};
-   instance.postMessage({type:'generate',parts:plan,speed:Number($('rate').value)});
+   instance.postMessage({type:'generate',parts:plan,speed:Number($('rate').value),urduVoice});
   }catch{failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')}
  };
  $('wavCancel').onclick=()=>{cleanup();$('wavProgress').value=0;msg('آڈیو بنانا بند کر دیا۔')};
