@@ -1,0 +1,27 @@
+<!doctype html><html lang="ur" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V17 — Urdu Female Voice Test</title><style>body{font:16px system-ui;background:#111c32;color:#fff;max-width:720px;margin:auto;padding:24px;line-height:1.8}button{padding:12px 18px;background:#f6cf58;color:#172033;border:0;border-radius:8px;font-weight:bold}textarea{width:100%;box-sizing:border-box;padding:12px;background:#202f4b;color:#fff;border:1px solid #52627c;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#cbd5e1}audio{width:100%;margin-top:16px}a{color:#f6cf58}</style>
+<h1>اردو زنانہ آواز — V17 تجربہ</h1><p>یہ تجرباتی صفحہ ہے، مرکزی آڈیو اسٹوڈیو نہیں۔ پہلی بار ماڈل ڈاؤن لوڈ میں وقت لگ سکتا ہے۔</p>
+<textarea id="text" rows="4">آج عالمی مالیاتی منڈیوں میں اہم تبدیلیاں دیکھنے میں آئیں۔ بٹ کوائن کی قیمت میں اضافہ ہوا۔</textarea>
+<p><button id="test">زنانہ آواز آزمائیں</button></p><audio id="player" controls></audio><pre id="status" role="status" aria-live="polite">ابھی جانچ شروع نہیں ہوئی۔</pre>
+<p><a href="https://huggingface.co/rhasspy/piper-voices/tree/main/ur/ur_PK/aegis_female/medium">ماڈل کا اصل ماخذ</a></p>
+<script type="module">
+const btn=document.querySelector('#test'),status=document.querySelector('#status'),player=document.querySelector('#player');
+let session,objectUrl;const log=s=>{status.textContent+=s+'\n'};
+btn.onclick=async()=>{
+ btn.disabled=true;status.textContent='انجن لوڈ کیا جا رہا ہے…\n';
+ try{
+  const tts=await import('https://esm.sh/@realtimex/piper-tts-web?bundle');
+  log('براؤزر انجن لوڈ ہو گیا۔');
+  const id='ur_PK-aegis_female-medium';
+  session??=new tts.TtsSession({voiceId:id,progress:p=>{if(p.total)status.textContent='ماڈل ڈاؤن لوڈ: '+Math.round(p.loaded/p.total*100)+'%';},logger:msg=>log(String(msg))});
+  const start=performance.now();
+  const blob=await session.predict(document.querySelector('#text').value.trim());
+  if(!(blob instanceof Blob)||!blob.size)throw Error('آڈیو فائل نہیں بنی');
+  if(objectUrl)URL.revokeObjectURL(objectUrl);
+  objectUrl=URL.createObjectURL(blob);player.src=objectUrl;
+  log('آڈیو تیار: '+(blob.size/1024).toFixed(0)+' KB، وقت '+((performance.now()-start)/1000).toFixed(1)+' سیکنڈ');
+  await player.play().catch(()=>log('سننے کے لیے پلیئر کا Play دبائیں۔'));
+ }catch(e){log('جانچ ناکام: '+String(e?.message||e));log('ممکنہ وجوہ: انجن کی مطابقت، ماڈل رجسٹری، CORS یا WASM فائلیں۔');}
+ finally{btn.disabled=false}
+};
+</script></html>
