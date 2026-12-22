@@ -42,12 +42,15 @@ function scanOutline(){
  }
  outlineSections=sections.map((s,i)=>({...s,end:i+1<sections.length?sections[i+1].start:source.length}));
  selectedOutline=-1;
+ const select=$('category');select.replaceChildren();select.add(new Option('مکمل عبارت سنیں','all'));
+ sections.forEach((s,i)=>select.add(new Option((i+1)+'. '+s.title,String(i))));
+ select.value='all';
  const el=$('outlineList');el.replaceChildren();
  $('outlineHint').textContent=sections.length?sections.length+' عنوانات ملے۔ منتخب عنوان سے اسی حصے کی آواز سنیں۔':'کوئی واضح عنوان نہیں ملا؛ پوری عبارت سن سکتے ہیں۔';
  sections.forEach((s,i)=>{
   const btn=document.createElement('button');btn.type='button';btn.dir=s.lang==='ur'?'rtl':'ltr';
   btn.textContent=(i+1)+'. '+s.title;btn.onclick=()=>{
-   selectedOutline=i;
+   selectedOutline=i;$('category').value=String(i);
    for(const x of el.children)x.classList.remove('selected');
    btn.classList.add('selected');
    state('منتخب حصہ: '+s.title);
@@ -55,8 +58,10 @@ function scanOutline(){
  });
 }
 function outlineSelectedText(){
- if(selectedOutline<0||!outlineSections[selectedOutline])return null;
- const s=outlineSections[selectedOutline];
+ const chosen=$('category').value;
+ const idx=chosen==='all'?-1:Number(chosen);
+ if(idx<0||!outlineSections[idx])return null;
+ const s=outlineSections[idx];
  return $('source').value.slice(s.start,s.end).trim();
 }
 
@@ -177,50 +182,21 @@ function playLocal(text,mode){
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
  })
 }
-function categoryText(source,category){
- const aliases={
- 'سڈنی سیشن':['سڈنی سیشن','سڈنی سیشن رپورٹ'],
- 'ٹوکیو سیشن':['ٹوکیو سیشن','ٹوکیو سیشن رپورٹ'],
- 'لندن سیشن':['لندن سیشن','لندن سیشن رپورٹ'],
- 'نیویارک سیشن':['نیویارک سیشن','نیویارک سیشن رپورٹ'],
- 'دنیا کی اہم سرخیاں':['دنیا کی اہم سرخیاں','عالمی سرخیاں'],
- 'جامع خبری رپورٹ':['جامع خبری رپورٹ','روزانہ مکمل ڈائجسٹ'],
- 'جدید رجحانات':['جدید رجحانات','ٹرینڈز اپڈیٹ'],
- 'انگریزی کا سبق':['انگریزی کا سبق','روزانہ انگریزی لیسن'],
- 'کاروباری مواقع':['کاروباری مواقع','کاروبار اپڈیٹ'],
- 'پاکستان ترقیاتی منصوبے':['پاکستان ترقیاتی منصوبے','پاکستان ڈویلپمنٹ ٹریکر']
- };
- const known=Object.values(aliases).flat();
- const lines=source.split(/\r?\n/);let collecting=false,found=false,out=[];
- const heading=line=>line.trim().replace(/^[*#\s]+|[*#\s:：۔]+$/g,'').trim();
- for(const line of lines){
-  const clean=heading(line);
-  const matched=known.some(h=>clean===h||clean.startsWith(h+' —')||clean.startsWith(h+' -'));
-  if(matched){
-   if(collecting)break;
-   if((aliases[category]||[]).some(h=>clean===h||clean.startsWith(h+' —')||clean.startsWith(h+' -'))){collecting=true;found=true;out.push(line)}
-   continue;
-  }
-  if(collecting)out.push(line);
- }
- return found?out.join('\n').trim():null;
-}
+$('category').addEventListener('change',()=>{
+ selectedOutline=$('category').value==='all'?-1:Number($('category').value);
+ [...$('outlineList').children].forEach((b,i)=>b.classList.toggle('selected',i===selectedOutline));
+});
 $('listenCategory').onclick=()=>{
  const selected=outlineSelectedText();
- if(selected){stop(false);$('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});play();return}
- const category=$('category').value;
- if(category==='عام عبارت'||category==='کتاب / تعلیمی مواد'){play();return}
- const part=categoryText($('source').value,category);
- if(!part){state('منتخب کیٹیگری کی واضح سرخی نہیں ملی۔ اصل متن تبدیل نہیں ہوا۔',true);return}
- stop(false);const mode=$('lang').value;
- const speech=T.normalize(part,{clean:true,numbers:true,lang:mode});
- $('normalized').value=speech;
+ if(!selected){update();play();return}
+ stop(false);
+ $('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});
  play();
 };
 $('play').onclick=play;$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
 function getHistory(){try{const list=JSON.parse(localStorage.getItem('studio.history')||'[]');return Array.isArray(list)?list.filter(x=>x&&typeof x.text==='string'):[]}catch{return[]}}
-function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{$('category').value=item.category;imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
-$('save').onclick=()=>{const t=$('source').value.trim();if(!t){state('محفوظ کرنے کے لیے عبارت نہیں۔',true);return}try{let list=getHistory();list.unshift({id:Date.now(),date:new Date().toISOString(),text:t,category:$('category').value});localStorage.setItem('studio.history',JSON.stringify(list));renderHistory();state('عبارت اسی براؤزر میں محفوظ ہو گئی۔')}catch{state('مقامی اسٹوریج میں جگہ کم ہے۔',true)}};
+function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
+$('save').onclick=()=>{const t=$('source').value.trim();if(!t){state('محفوظ کرنے کے لیے عبارت نہیں۔',true);return}try{let list=getHistory();list.unshift({id:Date.now(),date:new Date().toISOString(),text:t,category:'عام عبارت'});localStorage.setItem('studio.history',JSON.stringify(list));renderHistory();state('عبارت اسی براؤزر میں محفوظ ہو گئی۔')}catch{state('مقامی اسٹوریج میں جگہ کم ہے۔',true)}};
 $('download').onclick=()=>{const t=$('source').value.trim();if(!t)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'}));a.download='smart-audio-text.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('theme').onclick=()=>{document.body.classList.toggle('dark');try{localStorage.setItem('studio.dark',document.body.classList.contains('dark'))}catch{}};try{if(localStorage.getItem('studio.dark')==='true')document.body.classList.add('dark')}catch{}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;$('install').hidden=false});$('install').onclick=()=>{if(installEvent){installEvent.prompt();$('install').hidden=true;installEvent=null}};
