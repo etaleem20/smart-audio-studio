@@ -34,7 +34,7 @@
     const seconds=j.pending.reduce((a,b)=>a+duration(b),0),elapsed=wall-j.bufferAt,wait=j.hasPlayed?REFILL_WAIT:FIRST_WAIT;
     const ready=j.pending.length>0&&(j.done||elapsed>=wait||j.pending.length>=MAX_PENDING||(j.hasPlayed&&seconds>=REFILL_SECONDS));
     if(!ready){
-     if(wall-j.lastActivity>60000&&!j.pending.length){abort(j,'Voice engine stalled for 60 seconds');return}
+     if(wall-j.lastActivity>(j.neural?180000:60000)&&!j.pending.length){abort(j,'Voice engine stalled for 60 seconds');return}
      if(wall-j.lastStatus>=250){j.lastStatus=wall;j.hooks.buffering({seconds,remaining:Math.max(0,Math.ceil((wait-elapsed)/1000)),initial:!j.hasPlayed,hasAudio:j.pending.length>0})}
      return
     }
@@ -48,11 +48,11 @@
    if(i!==it.lastCue&&i>=0){it.lastCue=i;j.hooks.word?.(cues[i].index)}
   }catch(e){abort(j,String(e?.message||e))}finally{j.ticking=false}
  }
- function start(plan,speed,hooks){
+ function start(plan,speed,hooks,urduVoice='studio-local'){
   stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
   let ctx,worker;try{
-   ctx=new C();worker=new Worker('./export-worker.js?v=9');
-   const j=job={ctx,worker,plan,hooks,scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
+   ctx=new C();worker=new Worker('./export-worker.js?v=17');
+   const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
    ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
     if(job!==j)return;j.lastActivity=performance.now();
@@ -63,7 +63,7 @@
    };
    worker.onerror=e=>{e.preventDefault();abort(j,e.message||'Worker error')};
    hooks.buffering({seconds:0,remaining:30,initial:true,hasAudio:false});j.ticker=setInterval(()=>tick(j),40);
-   worker.postMessage({type:'generate',stream:true,parts:plan,speed,credits:MAX_PENDING})
+   worker.postMessage({type:'generate',stream:true,parts:plan,speed,urduVoice,credits:MAX_PENDING})
   }catch(e){try{worker?.terminate()}catch{}try{ctx?.close()}catch{}hooks.error(String(e?.message||e))}
  }
  window.StudioLocal={start,stop,pause,resume};window.addEventListener('pagehide',stop);
