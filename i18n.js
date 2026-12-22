@@ -1,5 +1,6 @@
 (function(){
 const pairs={
+'اردو وائس ماڈل تقریباً 500 KB ہے؛ تلفظ کا انجن الگ ڈاؤن لوڈ ہوتا ہے۔':'The Urdu voice model is about 500 KB; the pronunciation engine is downloaded separately.',
 'تیز مطالعے کے لیے ڈیوائس کی آواز منتخب کریں۔ اسٹوڈیو آواز کی رفتار ڈیوائس پر منحصر ہے۔':'For fast playback, choose a device voice. Studio voice performance depends on your device.',
 'پہلی بار تقریباً 38 MB فی زبان اور اضافی انجن ڈاؤن لوڈ ہوگا۔ متبادل اردو ماڈل 114 MB ہو سکتا ہے۔':'First use downloads about 38 MB per language plus the engine. The fallback Urdu model may be 114 MB.',
 
