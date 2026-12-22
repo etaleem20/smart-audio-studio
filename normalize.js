@@ -39,25 +39,38 @@ function packed(t,limit=300){
  else s+=(s?' ':'')+word;
  }if(s)out.push(s);return out
 }
-function plan(text,mode='auto',limit=300){
- const blocks=paragraphs(text),out=[];let pending=null;
- const emit=()=>{if(pending){out.push(pending);pending=null}};
- const total=blocks.length;
- for(let p=0;p<total;p++){
-  const block=blocks[p],lang=mode==='auto'?language(block.text):mode;
-  const text=normalize(block.text,{lang});
-  const pieces=packed(text,limit);
-  if(!pieces.length){if(pending)pending.completed=p+1;else if(out.length)out[out.length-1].completed=p+1;continue}
-  for(let i=0;i<pieces.length;i++){
-   const piece=pieces[i],last=i===pieces.length-1;
-   if(pending&&(pending.lang!==lang||pending.text.length+piece.length+2>limit))emit();
-   if(!pending)pending={text:piece,lang,paragraph:p+1,paragraphTotal:total,completed:last?p+1:p};
-   else {pending.text+=' '+piece;pending.completed=last?p+1:p}
-   if(pending.text.length>=limit*.85)emit();
+// Preserve punctuation and offsets. Never split a sentence to meet a caption character limit.
+function sentences(value){
+ const text=String(value||''),out=[];let start=0;
+ const emit=end=>{let from=start,to=end;while(from<to&&/\s/.test(text[from]))from++;while(to>from&&/\s/.test(text[to-1]))to--;if(to>from)out.push({text:text.slice(from,to),index:from,end:to});start=end};
+ for(const m of text.matchAll(/[۔؟!?]+(?:["'”’»\)\]]*)|\.+(?:["'”’»\)\]]*)/g)){
+  const end=m.index+m[0].length;
+  if(m[0][0]==='.'){
+   if(end<text.length&&!/\s/.test(text[end]))continue;
+   const left=text.slice(start,m.index);
+   if(/(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|vs|etc|e\.g|i\.e|U\.S|U\.K)|(?:^|\s)[A-Z])$/i.test(left)&&end<text.length)continue;
   }
+  emit(end)
  }
- emit();return out;
+ if(start<text.length)emit(text.length);
+ return out
+}
+function plan(text,mode='auto',limit=440){
+ const blocks=paragraphs(text),out=[],total=blocks.length,maxChars=Math.max(280,limit);
+ for(let p=0;p<total;p++){
+  const lang=mode==='auto'?language(blocks[p].text):mode,normalized=normalize(blocks[p].text,{lang}),list=sentences(normalized);
+  let group=[];
+  const flush=complete=>{if(!group.length)return;out.push({text:group.map(x=>x.text).join(' '),lang,paragraph:p+1,paragraphTotal:total,completed:complete?p+1:p});group=[]};
+  for(let i=0;i<list.length;i++){
+   const item=list[i],len=group.reduce((a,b)=>a+b.text.length+1,0);
+   if(group.length&&(group.length>=3||len+item.text.length>maxChars))flush(false);
+   group.push(item);
+  }
+  flush(true);
+  if(!list.length&&out.length)out[out.length-1].completed=p+1
+ }
+ return out
 }
 
-root.StudioText={normalize,num,integer,chunks,language,paragraphs,packed,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
+root.StudioText={normalize,num,integer,chunks,language,paragraphs,packed,sentences,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
 })(typeof globalThis!=='undefined'?globalThis:this);
