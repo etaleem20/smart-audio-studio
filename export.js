@@ -2,7 +2,7 @@
  const $=id=>document.getElementById(id),tr=StudioUI.tr,T=StudioText;
  let worker=null,parts=[],bytes=0,result=null,objectURL=null,lastMessage='',lastArgs=[],timeout=null;
  function msg(key,...args){lastMessage=key;lastArgs=args;$('wavStatus').textContent=[tr(key),...args].join(' ')}
- function resetTimer(){clearTimeout(timeout);timeout=setTimeout(()=>failed('آڈیو بنانے میں رکاوٹ آئی۔ دوبارہ کوشش کریں۔'),180000)}
+ function resetTimer(){clearTimeout(timeout);timeout=setTimeout(()=>failed('آڈیو بنانے میں رکاوٹ آئی۔ دوبارہ کوشش کریں۔'),60000)}
  function cleanup(){clearTimeout(timeout);if(worker){worker.terminate();worker=null}$('wavStart').disabled=false;$('wavCancel').hidden=true;parts=[];bytes=0}
  function failed(key){cleanup();msg(key)}
  function disposeResult(){if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;result=null;$('wavDownload').hidden=true;$('wavPreview').hidden=true;$('wavPreview').removeAttribute('src');$('wavPreview').load()}
@@ -17,7 +17,7 @@
   if(plan.length>1600){msg('یہ رپورٹ بہت لمبی ہے؛ اسے دو حصوں میں محفوظ کریں۔');return}
   disposeResult();$('wavProgress').value=0;$('wavStart').disabled=true;$('wavCancel').hidden=false;parts=[];bytes=0;
   msg('آڈیو انجن تیار ہو رہا ہے۔');
-  try{worker=new Worker('./export-worker.js',{type:'module'});resetTimer();
+  try{worker=new Worker('./export-worker.js?v=8');resetTimer();
    const instance=worker;
    instance.onmessage=({data:d})=>{
     if(worker!==instance)return;resetTimer();
