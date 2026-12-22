@@ -1,57 +1,70 @@
-/* Buffered local speech. A bounded worker queue produces future phrases while audio plays. */
+/* v9: bounded audio reservoir, continuous Web Audio scheduling, clock-driven captions. */
 (function(){
  let job=null;
- const START_SECONDS=0,START_PARTS=1,MAX_START_WAIT=0;
- function stop(){const j=job;job=null;if(!j)return;clearTimeout(j.timer);clearTimeout(j.startTimer);try{j.worker.terminate()}catch{}try{j.source?.stop()}catch{}j.ctx.close().catch(()=>{})}
- function pause(){if(!job)return;job.paused=true;clearTimeout(job.timer);clearTimeout(job.startTimer);job.startTimer=null;job.ctx.suspend().catch(()=>{})}
- function resume(){if(!job)return;const j=job;j.paused=false;j.ctx.resume().catch(()=>abort(j));if(!j.source)pump(j);if(!j.source&&!j.done)watch(j)}
- function abort(j,reason){if(job!==j)return;const h=j.hooks;stop();h.error(reason)}
- function watch(j){clearTimeout(j.timer);if(!j.paused&&!j.source&&!j.done)j.timer=setTimeout(()=>abort(j,'Voice engine stalled for 60 seconds'),60000)}
+ const FIRST_WAIT=30000,REFILL_WAIT=6000,REFILL_SECONDS=20,MAX_PENDING=48,SCHEDULE_AHEAD=3;
  const duration=d=>(d.audio.byteLength+d.silence.byteLength)/(2*StudioWav.rate);
- function pump(j){
-  if(job!==j||j.paused||j.source)return;
-  if(!j.pending.length){
-   if(j.done){const h=j.hooks;stop();h.complete()}
-   else{j.buffering=true;j.startedAt=0;j.hooks.buffering();watch(j)}
-   return
-  }
-  if(j.buffering&&!j.done&&!j.hasPlayed){
-   if(!j.startedAt)j.startedAt=Date.now();
-   const seconds=j.pending.reduce((a,b)=>a+duration(b),0);
-   const ready=seconds>=START_SECONDS||j.pending.length>=START_PARTS||Date.now()-j.startedAt>=MAX_START_WAIT;
-   if(!ready){if(!j.startTimer)j.startTimer=setTimeout(()=>{j.startTimer=null;pump(j)},Math.max(0,MAX_START_WAIT-(Date.now()-j.startedAt)));watch(j);return}
-  }
-  j.buffering=false;j.hasPlayed=true;clearTimeout(j.startTimer);j.startTimer=null;clearTimeout(j.timer);
-  const {audio,silence,index}=j.pending.shift();
+ function stop(){const j=job;job=null;if(!j)return;clearInterval(j.ticker);try{j.worker.terminate()}catch{}for(const item of j.scheduled)try{item.source.stop()}catch{}j.ctx.close().catch(()=>{})}
+ function abort(j,reason){if(job!==j)return;const h=j.hooks;stop();h.error(reason)}
+ function pause(){const j=job;if(!j||j.paused)return;j.paused=true;j.pauseAt=performance.now();j.ctx.suspend().catch(()=>abort(j,'Could not pause audio'))}
+ function resume(){const j=job;if(!j||!j.paused)return;j.paused=false;if(j.bufferAt!==null)j.bufferAt+=performance.now()-j.pauseAt;j.lastActivity=performance.now();j.ctx.resume().then(()=>tick(j)).catch(()=>abort(j,'Could not resume audio'))}
+ function finish(j){
+  if(job!==j)return;const h=j.hooks;stop();h.complete()
+ }
+ function makeSource(j,d){
+  const raw=new DataView(d.audio),n=d.audio.byteLength/2,buf=j.ctx.createBuffer(1,n+d.silence.byteLength/2,StudioWav.rate),dst=buf.getChannelData(0);
+  for(let i=0;i<n;i++)dst[i]=raw.getInt16(i*2,true)/32768;
+  const source=j.ctx.createBufferSource();source.buffer=buf;source.connect(j.ctx.destination);
+  const start=Math.max(j.ctx.currentTime+.015,j.nextTime),end=start+buf.duration;
+  const item={d,source,start,end,shown:false,lastCue:-1};j.nextTime=end;j.scheduled.push(item);
+  source.onended=()=>{if(job===j&&!j.paused)tick(j)};
+  source.start(start)
+ }
+ function tick(j){
+  if(job!==j||j.paused||j.ticking)return;j.ticking=true;
   try{
-   const raw=new DataView(audio),n=audio.byteLength/2,buf=j.ctx.createBuffer(1,n+silence.byteLength/2,StudioWav.rate),dst=buf.getChannelData(0);
-   for(let i=0;i<n;i++)dst[i]=raw.getInt16(i*2,true)/32768;
-   const source=j.ctx.createBufferSource();source.buffer=buf;source.connect(j.ctx.destination);j.source=source;
-   j.hooks.part(j.plan[index-1].text,index,j.plan.length,j.plan[index-1]);
-   source.onended=()=>{if(job!==j||j.source!==source)return;j.source=null;j.hooks.finished?.(index,j.plan[index-1],j.plan[index]);j.worker.postMessage({type:'credit'});pump(j)};
-   source.start()
-  }catch{abort(j)}
+   const now=j.ctx.currentTime,wall=performance.now();
+   while(j.scheduled.length&&j.scheduled[0].end<=now+.006){
+    const it=j.scheduled.shift(),index=it.d.index;
+    if(!it.shown)j.hooks.part(j.plan[index-1].text,index,j.plan.length,j.plan[index-1]);
+    j.hooks.finished?.(index,j.plan[index-1],j.plan[index]);if(!j.done)j.worker.postMessage({type:'credit'});
+   }
+   if(!j.pending.length&&!j.scheduled.length&&j.done){finish(j);return}
+   if(!j.scheduled.length&&j.bufferAt===null){j.bufferAt=wall;j.nextTime=now}
+   if(!j.scheduled.length&&j.bufferAt!==null){
+    const seconds=j.pending.reduce((a,b)=>a+duration(b),0),elapsed=wall-j.bufferAt,wait=j.hasPlayed?REFILL_WAIT:FIRST_WAIT;
+    const ready=j.pending.length>0&&(j.done||elapsed>=wait||j.pending.length>=MAX_PENDING||(j.hasPlayed&&seconds>=REFILL_SECONDS));
+    if(!ready){
+     if(wall-j.lastActivity>60000&&!j.pending.length){abort(j,'Voice engine stalled for 60 seconds');return}
+     if(wall-j.lastStatus>=250){j.lastStatus=wall;j.hooks.buffering({seconds,remaining:Math.max(0,Math.ceil((wait-elapsed)/1000)),initial:!j.hasPlayed,hasAudio:j.pending.length>0})}
+     return
+    }
+    j.bufferAt=null;j.hasPlayed=true
+   }
+   while(j.pending.length&&j.scheduled.length<SCHEDULE_AHEAD)makeSource(j,j.pending.shift());
+   const it=j.scheduled[0];if(!it||now<it.start)return;
+   if(!it.shown){it.shown=true;j.hooks.part(j.plan[it.d.index-1].text,it.d.index,j.plan.length,j.plan[it.d.index-1])}
+   const t=Math.max(0,now-it.start),cues=it.d.cues||[];
+   let i=it.lastCue;while(i+1<cues.length&&cues[i+1].at<=t)i++;
+   if(i!==it.lastCue&&i>=0){it.lastCue=i;j.hooks.word?.(cues[i].index)}
+  }catch(e){abort(j,String(e?.message||e))}finally{j.ticking=false}
  }
  function start(plan,speed,hooks){
-  stop();
-  const C=window.AudioContext||window.webkitAudioContext;
-  if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error();return}
-  let ctx,worker;
-  try{
-   ctx=new C();ctx.resume().catch(()=>{if(job?.ctx===ctx)abort(job)});
-   worker=new Worker('./export-worker.js?v=8');
-   const j=job={ctx,worker,plan,hooks,source:null,pending:[],paused:false,done:false,timer:null,startTimer:null,buffering:true,hasPlayed:false,startedAt:0};
+  stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
+  let ctx,worker;try{
+   ctx=new C();worker=new Worker('./export-worker.js?v=9');
+   const j=job={ctx,worker,plan,hooks,scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
+   ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
-    if(job!==j)return;
-    if(d.type==='loading'||d.type==='model-progress'||d.type==='model-ready'||d.type==='part'){j.hooks.stage?.(d);if(!j.source)watch(j)}
-    else if(d.type==='audio'){j.hooks.metric?.(d);j.pending.push(d);pump(j)}
-    else if(d.type==='done'){j.done=true;clearTimeout(j.timer);pump(j)}
-    else if(d.type==='error'){console.warn('Studio voice:',d.reason);abort(j,d.reason)}
+    if(job!==j)return;j.lastActivity=performance.now();
+    if(['loading','model-progress','model-ready','part'].includes(d.type))j.hooks.stage?.(d);
+    else if(d.type==='audio'){if(!j.hasPlayed&&!j.pending.length&&!j.scheduled.length)j.bufferAt=performance.now();j.hooks.metric?.(d);j.pending.push(d);tick(j)}
+    else if(d.type==='done'){j.done=true;tick(j)}
+    else if(d.type==='error')abort(j,d.reason);
    };
    worker.onerror=e=>{e.preventDefault();abort(j,e.message||'Worker error')};
-   hooks.buffering();watch(j);worker.postMessage({type:'generate',stream:true,parts:plan,speed})
-  }catch{try{worker?.terminate()}catch{}try{ctx?.close()}catch{}hooks.error()}
+   hooks.buffering({seconds:0,remaining:30,initial:true,hasAudio:false});j.ticker=setInterval(()=>tick(j),40);
+   worker.postMessage({type:'generate',stream:true,parts:plan,speed,credits:MAX_PENDING})
+  }catch(e){try{worker?.terminate()}catch{}try{ctx?.close()}catch{}hooks.error(String(e?.message||e))}
  }
- window.StudioLocal={start,stop,pause,resume};
- window.addEventListener('pagehide',stop);
+ window.StudioLocal={start,stop,pause,resume};window.addEventListener('pagehide',stop);
 })();
