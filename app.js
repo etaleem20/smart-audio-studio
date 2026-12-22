@@ -139,6 +139,44 @@ function playLocal(text,mode){
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
  })
 }
+function categoryText(source,category){
+ const aliases={
+ 'سڈنی سیشن':['سڈنی سیشن','سڈنی سیشن رپورٹ'],
+ 'ٹوکیو سیشن':['ٹوکیو سیشن','ٹوکیو سیشن رپورٹ'],
+ 'لندن سیشن':['لندن سیشن','لندن سیشن رپورٹ'],
+ 'نیویارک سیشن':['نیویارک سیشن','نیویارک سیشن رپورٹ'],
+ 'دنیا کی اہم سرخیاں':['دنیا کی اہم سرخیاں','عالمی سرخیاں'],
+ 'جامع خبری رپورٹ':['جامع خبری رپورٹ','روزانہ مکمل ڈائجسٹ'],
+ 'جدید رجحانات':['جدید رجحانات','ٹرینڈز اپڈیٹ'],
+ 'انگریزی کا سبق':['انگریزی کا سبق','روزانہ انگریزی لیسن'],
+ 'کاروباری مواقع':['کاروباری مواقع','کاروبار اپڈیٹ'],
+ 'پاکستان ترقیاتی منصوبے':['پاکستان ترقیاتی منصوبے','پاکستان ڈویلپمنٹ ٹریکر']
+ };
+ const known=Object.values(aliases).flat();
+ const lines=source.split(/\r?\n/);let collecting=false,found=false,out=[];
+ const heading=line=>line.trim().replace(/^[*#\s]+|[*#\s:：۔]+$/g,'').trim();
+ for(const line of lines){
+  const clean=heading(line);
+  const matched=known.some(h=>clean===h||clean.startsWith(h+' —')||clean.startsWith(h+' -'));
+  if(matched){
+   if(collecting)break;
+   if((aliases[category]||[]).some(h=>clean===h||clean.startsWith(h+' —')||clean.startsWith(h+' -'))){collecting=true;found=true;out.push(line)}
+   continue;
+  }
+  if(collecting)out.push(line);
+ }
+ return found?out.join('\n').trim():null;
+}
+$('listenCategory').onclick=()=>{
+ const category=$('category').value;
+ if(category==='عام عبارت'||category==='کتاب / تعلیمی مواد'){play();return}
+ const part=categoryText($('source').value,category);
+ if(!part){state('منتخب کیٹیگری کی واضح سرخی نہیں ملی۔ اصل متن تبدیل نہیں ہوا۔',true);return}
+ stop(false);const mode=$('lang').value;
+ const speech=T.normalize(part,{clean:true,numbers:true,lang:mode});
+ $('normalized').value=speech;
+ play();
+};
 $('play').onclick=play;$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
 function getHistory(){try{const list=JSON.parse(localStorage.getItem('studio.history')||'[]');return Array.isArray(list)?list.filter(x=>x&&typeof x.text==='string'):[]}catch{return[]}}
 function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{$('category').value=item.category;imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
