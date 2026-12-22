@@ -84,6 +84,41 @@ async function synthUr(text){
  const audio=new Float32Array(length);let pos=0;for(const p of parts){audio.set(p,pos);pos+=p.length}
  return {audio,sampling_rate:24000,cues};
 }
+// V17: separate neural Urdu voices, with identical PCM output protocol.
+const piperPaths={
+ 'ur_PK-aegis_female-medium':'ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx',
+ 'ur_PK-fasih-medium':'ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx'
+};
+let piperSession=null;
+async function loadPiper(id){
+ if(piperSession)return piperSession;
+ if(!Object.prototype.hasOwnProperty.call(piperPaths,id))throw Error('Unknown neural Urdu voice');
+ const tts=await import('https://esm.sh/@jtsage/piper-tts-web@1.2.0?bundle');
+ const reader=new tts.CachedFileReader({
+  modelHost:'https://huggingface.co/',modelPathPrefix:'rhasspy/piper-voices/resolve/main',
+  pathMap:piperPaths,cacheFolder:'piper-v17-urdu',
+  progress:p=>{if(p.total)self.postMessage({type:'model-progress',lang:'ur',percent:Math.round(p.loaded/p.total*100)})}
+ },msg=>self.postMessage({type:'engine-note',message:String(msg)}));
+ piperSession=await tts.TtsSession.create({voiceId:id,fileReader:reader,logger:msg=>self.postMessage({type:'engine-note',message:String(msg)})});
+ return piperSession;
+}
+async function synthPiper(text,id){
+ const blob=await (await loadPiper(id)).predict(text);
+ const view=new DataView(await blob.arrayBuffer());
+ if(view.byteLength<44||view.getUint32(0)!==0x52494646||view.getUint32(8)!==0x57415645)throw Error('Invalid Piper WAV');
+ let rate=0,channels=0,bits=0,format=0,start=0,size=0;
+ for(let pos=12;pos+8<=view.byteLength;){
+  const kind=view.getUint32(pos),n=view.getUint32(pos+4,true),p=pos+8;
+  if(p+n>view.byteLength)throw Error('Truncated Piper WAV');
+  if(kind===0x666d7420&&n>=16){format=view.getUint16(p,true);channels=view.getUint16(p+2,true);rate=view.getUint32(p+4,true);bits=view.getUint16(p+14,true)}
+  if(kind===0x64617461){start=p;size=n;break}
+  pos=p+n+(n%2);
+ }
+ if(!start||!size||!rate||channels!==1||bits!==16||format!==1)throw Error('Unsupported Piper WAV format');
+ const audio=new Float32Array(Math.floor(size/2));
+ for(let i=0;i<audio.length;i++)audio[i]=view.getInt16(start+i*2,true)/32768;
+ return {audio,sampling_rate:rate};
+}
 async function loadEnglish(){
  if(english)return english;
  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
@@ -94,14 +129,14 @@ async function loadEnglish(){
 self.onmessage=async({data})=>{
  if(data?.type==='credit'){credits++;if(release){release();release=null}return}
  if(running||data?.type!=='generate')return;
- running=true;const {parts,speed,stream=false}=data;credits=stream?Math.min(48,Math.max(1,Number(data.credits)||48)):Infinity;let totalBytes=0;const loaded=new Set();
+ running=true;const {parts,speed,stream=false,urduVoice='studio-local'}=data;const neural=Object.prototype.hasOwnProperty.call(piperPaths,urduVoice);credits=stream?Math.min(48,Math.max(1,Number(data.credits)||48)):Infinity;let totalBytes=0;const loaded=new Set();
  try{
  for(let i=0;i<parts.length;i++){
   if(stream){while(credits<=0)await new Promise(r=>release=r);credits--}
   const {lang,text}=parts[i];if(!['ur','en'].includes(lang))throw Error('Unsupported language');
-  if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur')await loadNano();else await loadEnglish();loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
+  if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur'){if(neural)await loadPiper(urduVoice);else await loadNano()}else await loadEnglish();loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
-  const out=lang==='ur'?await synthUr(text):await (await loadEnglish())(text);
+  const out=lang==='ur'?(neural?await synthPiper(text,urduVoice):await synthUr(text)):await (await loadEnglish())(text);
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
   const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const silence=new ArrayBuffer(Math.round(StudioWav.rate*.035)*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
