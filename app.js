@@ -11,7 +11,7 @@ function voiceList(){
   const options=voices.filter(v=>v.lang.toLowerCase().startsWith(lang));
   if(options.length)el.add(new Option(tr('خودکار انتخاب'),''));
   el.add(new Option(tr(lang==='ur'?'اسٹوڈیو اردو آواز':'اسٹوڈیو انگریزی آواز'),'studio-local'));
-  for(const v of options)el.add(new Option(v.name+' ('+v.lang+')'+(v.localService?' • '+tr('مقامی'):''),v.voiceURI));
+  for(const v of options){const name=v.name.toLowerCase();const female=/\\b(female|woman|zira|heera|sara|samantha|victoria|zira)\\b/i.test(name);const male=/\\b(male|man|david|mark|daniel|alex)\\b/i.test(name);const gender=female?' • '+(StudioUI.lang()==='en'?'Female (name-based)':'خاتون (نام کی بنیاد پر)'):male?' • '+(StudioUI.lang()==='en'?'Male (name-based)':'مرد (نام کی بنیاد پر)'):'';el.add(new Option(v.name+' ('+v.lang+')'+gender+(v.localService?' • '+tr('مقامی'):''),v.voiceURI));}
   if(options.length&&prev==='studio-local'&&saved[key]===undefined)el.value='';else if([...el.options].some(o=>o.value===prev))el.value=prev;else el.value=options.length?'':'studio-local';
  }
 }
