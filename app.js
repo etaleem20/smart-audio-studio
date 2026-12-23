@@ -4,10 +4,18 @@ let lastStatus='',lastError=false;function state(m,error=false){lastStatus=m;las
 function pref(){try{saved=Object.fromEntries(settings.map(k=>[k,$(k).value]));localStorage.setItem('studio.settings',JSON.stringify(saved))}catch{}}
 let saved={};try{saved=JSON.parse(localStorage.getItem('studio.settings')||'{}')||{};if(typeof saved!=='object')saved={}}catch{}
 for(const k of settings){if(saved[k]!==undefined&& !k.startsWith('voice')){if($(k).type==='checkbox')$(k).checked=saved[k];else $(k).value=saved[k]}}
+const enVoices=[
+ ['en_IN-spicor-medium','Spicor — Indian English • Female','Spicor — انڈین انگلش • خاتون'],
+ ['en_GB-northern_english_male-medium','Northern English — UK • Male','Northern English — برطانوی • مرد'],
+ ['en_US-joe-medium','Joe — US • Male','Joe — امریکی • مرد'],
+ ['en_US-mike-medium','Mike — US • Male','Mike — امریکی • مرد'],
+ ['en_GB-cori-medium','Cori — UK • Female','Cori — برطانوی • خاتون']
+];
 function voiceList(){
  try{voices=synth?.getVoices()||[]}catch{voices=[]}
  for(const [key,lang] of [['voiceUr','ur'],['voiceEn','en']]){
   const el=$(key),prev=el.options.length?el.value:saved[key];el.replaceChildren();
+  if(lang==='en'){for(const [id,en,ur] of enVoices)el.add(new Option(StudioUI.lang()==='en'?en:ur,id));el.value=enVoices.some(v=>v[0]===prev)?prev:enVoices[0][0];continue}
   const options=voices.filter(v=>v.lang.toLowerCase().startsWith(lang));
   if(options.length)el.add(new Option(tr('خودکار انتخاب'),''));
   el.add(new Option(tr(lang==='ur'?'اسٹوڈیو اردو آواز':'اسٹوڈیو انگریزی آواز'),'studio-local'));
@@ -84,7 +92,7 @@ function outlineSelectedText(){
 function imported(t){stop(false);$('source').value=String(t);update();scanOutline();persistDraft();retryAt=0;retryText='';state('عبارت وصول ہو گئی۔')}
 $('source').addEventListener('input',()=>{if(playing)stop(false);retryAt=0;retryText='';localResume=null;update();scanOutline();saveDraftSoon();state('')});
 $('normalized').addEventListener('input',()=>{manualPronunciation=true;if(playing)stop(false);retryAt=0;retryText='';localResume=null});
-for(const k of settings)$(k).addEventListener('change',()=>{pref();if(k==='voiceUr'&&playing)stop(false);if(k==='lang'){if(playing)stop(false);retryAt=0;retryText='';update()}});
+for(const k of settings)$(k).addEventListener('change',()=>{pref();if((k==='voiceUr'||k==='voiceEn')&&playing)stop(false);if(k==='lang'){if(playing)stop(false);retryAt=0;retryText='';update()}});
 window.addEventListener('pagehide',persistDraft);
 function sliders(){$('rateText').textContent=Number($('rate').value).toFixed(2)+'×';$('pitchText').textContent=Number($('pitch').value).toFixed(1)}sliders();$('rate').oninput=sliders;$('pitch').oninput=sliders;
 async function readClipboard(auto=false){
@@ -115,7 +123,8 @@ $('file').onchange=async()=>{
   state((en?'Imported: ':'فائل درآمد ہو گئی: ')+f.name+pages+(skipped?(en?' · '+skipped+' page(s) had no extractable text; OCR may be needed.':' · '+skipped+' صفحات سے متن نہیں نکلا؛ OCR درکار ہو سکتا ہے۔'):''));
  }catch(e){
   const errors={
-   'old-word':['پرانی .doc فائل کو Word میں .docx کے طور پر محفوظ کریں، پھر کھولیں۔','Save this older .doc file as .docx in Word, then import it.'],
+   'old-word':['یہ پرانی Word فائل قابلِ مطالعہ نہیں؛ Word 97–2003 کی غیر محفوظ فائل یا DOCX آزمائیں۔','This legacy file is unreadable; try an unlocked Word 97–2003 DOC or DOCX.'],
+   'word-password':['Word فائل پاس ورڈ سے محفوظ ہے۔','The Word file is password-protected.'],
    'scan':['اس PDF میں قابلِ انتخاب متن نہیں ملا؛ یہ اسکین یا تصویر ہو سکتی ہے۔ OCR درکار ہے۔','No selectable text was found in this PDF. A scanned/image PDF needs OCR.'],
    'password':['PDF پاس ورڈ سے محفوظ ہے؛ پہلے پاس ورڈ والی حفاظت ختم کریں۔','This PDF is password-protected. Please open an unlocked copy.'],
    'too-large':['فائل 50 MB سے بڑی ہے؛ اسے حصوں میں تقسیم کریں۔','File exceeds 50 MB; split it into smaller files.'],
@@ -129,7 +138,7 @@ $('file').onchange=async()=>{
  }finally{upload.disabled=false;$('file').value=''}
 };
 $('clear').onclick=()=>{stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);update();retryAt=0;retryText=''};
-function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
+function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(lang==='en'||chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
 function controls(){$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
@@ -217,8 +226,8 @@ function englishBufferPlan(plan){
 }
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const urduVoice=$('voiceUr').value,neural=urduVoice.startsWith('ur_PK-');const full=englishBufferPlan(reportPlan(text,mode,520));if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
- const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v8.'+l)!=='yes'}catch{return true}});
+ const urduVoice=$('voiceUr').value,englishVoice=$('voiceEn').value,neural=urduVoice.startsWith('ur_PK-');const full=englishBufferPlan(reportPlan(text,mode,520));if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem(l==='en'?'studio.model.v20.'+englishVoice:'studio.model.v8.'+l)!=='yes'}catch{return true}});
  if(neural&&langs.includes('ur')){
   let seen=false;try{seen=localStorage.getItem('studio.model.v17.'+urduVoice)==='yes'}catch{}
   if(!seen&&!confirm(StudioUI.lang()==='en'?'First use of this neural voice downloads about 64 MB plus the engine. Continue?':'اس نئی آواز کی پہلی مرتبہ تقریباً 64 MB ماڈل اور انجن ڈاؤن لوڈ ہوگا۔ جاری رکھیں؟'))return;
@@ -226,7 +235,7 @@ function playLocal(text,mode){
  if(first.filter(l=>l!=='ur'||!neural).length){
   first=first.filter(l=>l!=='ur'||!neural);
   const ur=first.includes('ur'),en=first.includes('en');
-  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (0.5 MB voice + pronunciation engine)':'')+(ur&&en?' + ':'')+(en?'English (~38 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 500 KB کا وائس ماڈل اور تلفظ کا انجن)':'')+(ur&&en?' اور ':'')+(en?'انگریزی (تقریباً 38 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
+  const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (0.5 MB voice + pronunciation engine)':'')+(ur&&en?' + ':'')+(en?'English neural voice (~64 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 500 KB کا وائس ماڈل اور تلفظ کا انجن)':'')+(ur&&en?' اور ':'')+(en?'انگریزی نیورل آواز (تقریباً 64 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
   if(!confirm(prompt))return
  }
  stop(false);const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
@@ -234,13 +243,14 @@ function playLocal(text,mode){
   buffering:d=>{if(id!==token||paused)return;if(!d?.hasAudio){state('آڈیو تیار ہو رہی ہے۔');return}const en=StudioUI.lang()==='en';state(en?'Buffering audio: '+Math.round(d.seconds)+' s ready · '+d.remaining+' s to start':'آڈیو ذخیرہ: '+Math.round(d.seconds)+' سیکنڈ تیار · آغاز تک '+d.remaining+' سیکنڈ')},
   stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state((StudioUI.lang()==='en'?'Voice model: ':'وائس ماڈل: ')+(d.percent||0)+'%');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&!live.classList.contains('is-current')&&!lastStatus.startsWith('Buffering')&&!lastStatus.startsWith('آڈیو ذخیرہ'))state('آڈیو تیار ہو رہی ہے۔')},
   metric:d=>{if(id!==token)return;const speed=d.seconds/Math.max(.001,d.ms/1000);$('engineStats').textContent=(StudioUI.lang()==='en'?'Generation: ':'آڈیو بنانے کی رفتار: ')+speed.toFixed(2)+'× '+(StudioUI.lang()==='en'?'real time':'حقیقی وقت')+' · '+(d.ms/1000).toFixed(1)+'s / '+d.seconds.toFixed(1)+'s';},
-  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem(meta.lang==='ur'&&neural?'studio.model.v17.'+urduVoice:'studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
+  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;try{localStorage.setItem(meta.lang==='en'?'studio.model.v20.'+englishVoice:meta.lang==='ur'&&neural?'studio.model.v17.'+urduVoice:'studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();showCaption(text);state('')},
   word:index=>{if(id===token&&!paused)highlightBoundary(index,true)},
   finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
   complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
- },urduVoice)
+ },urduVoice,englishVoice)
 }
+$('previewEnglish').onclick=()=>{stop(false);playLocal('Welcome to Smart Audio Studio. A good book is a quiet friend, opening a new window on the world. Take your time, enjoy the story, and listen to every word.','en')};
 $('category').addEventListener('change',()=>{
  selectedOutline=$('category').value==='all'?-1:Number($('category').value);if(playing)stop(false);retryAt=0;retryText='';localResume=null;updateSectionStats();
  [...$('outlineList').children].forEach((b,i)=>b.classList.toggle('selected',i===selectedOutline));
