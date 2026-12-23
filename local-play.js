@@ -31,10 +31,13 @@
    if(!j.pending.length&&!j.scheduled.length&&j.done){finish(j);return}
    if(!j.scheduled.length&&j.bufferAt===null){j.bufferAt=wall;j.nextTime=now}
    if(!j.scheduled.length&&j.bufferAt!==null){
-    const seconds=j.pending.reduce((a,b)=>a+duration(b),0),elapsed=wall-j.bufferAt,wait=j.hasPlayed?REFILL_WAIT:FIRST_WAIT;
-    const ready=j.pending.length>0&&(j.done||elapsed>=wait||j.pending.length>=MAX_PENDING||(j.hasPlayed&&seconds>=REFILL_SECONDS));
+    const seconds=j.pending.reduce((a,b)=>a+duration(b),0),elapsed=wall-j.bufferAt,wait=j.english?(j.hasPlayed?18000:30000):(j.hasPlayed?REFILL_WAIT:FIRST_WAIT);
+    // English-only: acquire a real audio reserve, instead of waiting after every paragraph.
+    const completeParagraphs=j.pending.filter(d=>{const p=j.plan[d.index-1];return p?.completed===p?.paragraph}).length;
+    const englishReady=j.hasPlayed?seconds>=15:seconds>=25||completeParagraphs>=2;
+    const ready=j.pending.length>0&&(j.done||elapsed>=wait||j.pending.length>=MAX_PENDING||(j.english?englishReady:(j.hasPlayed&&seconds>=REFILL_SECONDS)));
     if(!ready){
-     if(wall-j.lastActivity>(j.neural?180000:60000)&&!j.pending.length){abort(j,'Voice engine stalled for 60 seconds');return}
+     if(wall-j.lastActivity>(j.neural||j.english?180000:60000)&&!j.pending.length){abort(j,'Voice engine stalled for 60 seconds');return}
      if(wall-j.lastStatus>=250){j.lastStatus=wall;j.hooks.buffering({seconds,remaining:Math.max(0,Math.ceil((wait-elapsed)/1000)),initial:!j.hasPlayed,hasAudio:j.pending.length>0})}
      return
     }
@@ -51,8 +54,8 @@
  function start(plan,speed,hooks,urduVoice='studio-local'){
   stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
   let ctx,worker;try{
-   ctx=new C();worker=new Worker('./export-worker.js?v=18');
-   const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
+   ctx=new C();worker=new Worker('./export-worker.js?v=19');
+   const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),english:plan.every(p=>p.lang==='en'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
    ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
     if(job!==j)return;j.lastActivity=performance.now();
