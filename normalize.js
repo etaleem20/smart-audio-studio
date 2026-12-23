@@ -71,22 +71,62 @@ function englishSpeech(t){
  .replace(/([.!?])(?:\s*\1)+/g,'$1').replace(/^[\p{P}\p{S}\s]+$/gu,'')
  .replace(/[ \t]{2,}/g,' ').trim()
 }
-function normalize(t,o={}) {if(o.clean!==false)t=t.replace(/https?:\/\/\S+|www\.\S+/gi,'').replace(/\bREPORT_(?:START|END)\b/g,'').replace(/(?:^|\s)(?:[a-fA-F0-9]{8,})(?=\s*$)/gm,(m)=>/[a-f]/i.test(m)&&/\d/.test(m)?'':m).replace(/\p{Extended_Pictographic}|[\uFE0F\u200D]/gu,'').replace(/([*#_~`|])+/g,' ').replace(/^[ \t]*[-—─]{2,}[ \t]*$/gm,'');if(o.numbers!==false)t=t.split('\n').map(x=>(o.lang==='ur'||(o.lang!=='en'&&language(x)==='ur'))?ur(x):englishSpeech(x)).join('\n');return t.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim()}
+// Skip addresses and website labels, including bare domains in imported books.
+function skipWeb(t){
+ return String(t||'').replace(/(?:https?:\/\/|www\.)[^\s<>"“”]+/giu,m=>m.match(/[.!?۔؟,;:]+$/u)?.[0]||'')
+  .replace(/[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,63}/gu,'')
+  .replace(/\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:com|org|net|edu|gov|io|co|pk|uk|in|info|biz|me|app|dev|ai|tech|site|online|xyz|ac|us|eu|de|ca|au|ae|sa)(?:\/[^\s<>"“”]*)?(?![A-Za-z0-9-])/gi,m=>m.match(/[.!?۔؟,;:]+$/u)?.[0]||'');
+}
+function cleanSpeech(t){
+ return skipWeb(t).replace(/\bREPORT_(?:START|END)\b/g,'').replace(/(?:^|\s)(?:[a-fA-F0-9]{8,})(?=\s*$)/gm,m=>/[a-f]/i.test(m)&&/\d/.test(m)?'':m)
+ .replace(/\p{Extended_Pictographic}|[\uFE0F\u200D]/gu,'').replace(/([*#_~\x60|])+/g,' ').replace(/^[ \t]*[-—─]{2,}[ \t]*$/gm,'');
+}
+function scripts(t,fallback='en'){
+ const ranges=[];let start=0,lang=null;
+ // Match whole words; numbers, punctuation, whitespace stay with the preceding language.
+ for(const m of String(t).matchAll(/\p{L}[\p{L}\p{M}\p{N}'’\-]*/gu)){
+  const next=/\p{Script=Arabic}/u.test(m[0][0])?'ur':/\p{Script=Latin}/u.test(m[0][0])?'en':null;
+  if(!next)continue;
+  if(lang&&next!==lang){ranges.push({lang,text:t.slice(start,m.index)});start=m.index}
+  lang=next;
+ }
+ if(t.trim())ranges.push({lang:lang||fallback,text:t.slice(start)});
+ return ranges;
+}
+function normalizePart(text,lang){return lang==='ur'?ur(text):englishSpeech(text)}
+function normalize(t,o={}) {
+ t=o.clean===false?String(t):cleanSpeech(t);
+ if(o.numbers!==false)t=t.split('\n').map(line=>scripts(line,o.lang==='ur'?'ur':'en').map(r=>normalizePart(r.text,r.lang).trim()).filter(Boolean).join(' ')).join('\n');
+ return t.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim()
+}
+// Use structural markers and conservative context, not every short line.
+function headingAt(lines,i){
+ const raw=(lines[i]||'').trim(),plain=raw.replace(/^#{1,6}\s+/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').trim();
+ if(!plain||!/[\p{L}\p{N}]/u.test(skipWeb(plain))||/^REPORT_|^[-•▪]/.test(plain)||!/\p{L}/u.test(plain))return false;
+ if(/^#{1,6}\s+/.test(raw)||/^\*{1,2}[^*]+\*{1,2}$/.test(raw))return true;
+ if(/^(?:باب|فصل|سبق|Chapter|Section|Part)\s*[\p{N}]+(?!\p{N})/iu.test(plain))return true;
+ const words=plain.split(/\s+/);if(plain.length>110||words.length>12||/[۔.!?؟;؛,،]$/.test(plain))return false;
+ if(/[:：]$/.test(plain)&&words.length<=9)return true;
+ const previous=(lines[i-1]||'').trim(),next=(lines[i+1]||'').trim()||(lines[i+2]||'').trim();
+ if(previous||!next)return false;
+ const bodyWords=next.split(/\s+/).length;
+ if(bodyWords<=words.length||bodyWords<6)return false;
+ if(language(plain)==='ur')return words.length<=10&&!/\p{N}/u.test(plain);
+ const letters=words.filter(w=>/^[A-Za-z]/.test(w));
+ const capital=letters.filter(w=>/^[A-Z]/.test(w)).length;
+ return letters.length>=1&&capital>=Math.ceil(letters.length*.6)&&words.length<=9;
+}
+function estimateDuration(words,rate=1){const minutes=Math.max(0,Math.ceil(words/(140*Math.max(.65,Math.min(1.5,Number(rate)||1)))));return {minutes,hours:Math.floor(minutes/60),remainder:minutes%60}}
 function chunks(t,limit=220){let a=[];for(let p of t.split(/\n+/)){let words=p.split(/(?<=[۔.!?؟])\s+/);for(const sentence of words){let s='';for(const w of sentence.trim().split(/\s+/)){if(!w)continue;if(s&&s.length+w.length+1>limit){a.push(s);s=''}if(w.length>limit){if(s){a.push(s);s=''}for(let i=0;i<w.length;i+=limit)a.push(w.slice(i,i+limit))}else s+=(s?' ':'')+w}if(s)a.push(s)}}return a}
 
 function paragraphs(text){
  const blocks=[];let body=[],heads=[];
  const flush=()=>{if(!body.length)return;blocks.push({text:[...heads,...body].join(' '),body:body.join(' ')});body=[];heads=[]};
- const heading=line=>{
-  const raw=line.trim();if(!raw)return false;
-  if(/^#{1,6}\s/.test(raw)||/^\*{1,2}[^*]+\*{1,2}$/.test(raw))return true;
-  const words=raw.split(/\s+/).length;
-  return words<=8&&raw.length<=85&&!/[۔.!?؟]$/.test(raw)&&!/[0-9۰-۹٠-٩]/.test(raw)&&!/^[-•▪]\s/.test(raw)&&(/[:：]$/.test(raw)||words<=5);
- };
- for(const line0 of String(text||'').replace(/\r\n?/g,'\n').split('\n')){
-  const line=line0.trim();if(!line){flush();continue}if(/^[\p{P}\p{S}\s]+$/u.test(line)){flush();continue}
-  if(/^[-—─]{2,}$/.test(line)||/^REPORT_(START|END)$/.test(line)||/^(?:https?:\/\/|www\.)\S+$/i.test(line)||(/^[a-f0-9]{8,}$/i.test(line)&&/[a-f]/i.test(line)&&/\d/.test(line)))continue;
-  if(heading(line)){flush();heads.push(line.replace(/^#{1,6}\s+/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').replace(/[:：]$/,'')+(language(line)==='ur'?'۔':'.'));continue}
+ const lines=String(text||'').replace(/\r\n?/g,'\n').split('\n');
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i].trim();if(!line){flush();continue}if(/^[\p{P}\p{S}\s]+$/u.test(line)){flush();continue}
+  if(/^[-—─]{2,}$/.test(line)||/^REPORT_(START|END)$/.test(line)||!/[\p{L}\p{N}]/u.test(skipWeb(line))||(/^[a-f0-9]{8,}$/i.test(line)&&/[a-f]/i.test(line)&&/\d/.test(line)))continue;
+  if(headingAt(lines,i)){flush();const h=line.replace(/^#{1,6}\s+/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').replace(/[:：]$/,'');heads.push(h+(/[۔.!?؟]$/.test(h)?'':language(h)==='ur'?'۔':'.'));continue}
   body.push(line);
  }
  flush();
@@ -120,20 +160,23 @@ function sentences(value){
 function plan(text,mode='auto',limit=440){
  const blocks=paragraphs(text),out=[],total=blocks.length,maxChars=Math.max(280,limit);
  for(let p=0;p<total;p++){
-  const lang=mode==='auto'?language(blocks[p].text):mode,normalized=normalize(blocks[p].text,{lang}),list=sentences(normalized);
-  let group=[];
-  const flush=complete=>{if(!group.length)return;out.push({text:group.map(x=>x.text).join(' '),lang,paragraph:p+1,paragraphTotal:total,completed:complete?p+1:p});group=[]};
-  for(let i=0;i<list.length;i++){
-   const item=list[i],len=group.reduce((a,b)=>a+b.text.length+1,0);
-   if(group.length&&(group.length>=3||len+item.text.length>maxChars))flush(false);
-   if(lang==='en'&&!/[\p{L}\p{N}]/u.test(item.text))continue;
-   group.push(item);
+  const raw=cleanSpeech(blocks[p].text),meta={paragraph:p+1,paragraphTotal:total,completed:p};
+  const pieces=[];let group=[],groupLang=null;
+  const flush=()=>{if(!group.length)return;pieces.push({...meta,text:group.join(' '),lang:groupLang});group=[]};
+  for(const s of sentences(raw)){
+   const ranges=scripts(s.text,mode==='ur'?'ur':'en').map(r=>({lang:r.lang,text:normalizePart(r.text,r.lang).trim()})).filter(r=>/[\p{L}\p{N}]/u.test(r.text));
+   if(!ranges.length)continue;
+   if(ranges.length>1){
+    flush();const caption=s.text;
+    ranges.forEach((r,i)=>pieces.push({...meta,...r,text:r.text.replace(/^[\s([{]+|[\s([{]+$/gu,'').replace(/^[)\]}]+|[)\]}]+$/gu,'').trim(),caption,joined:i<ranges.length-1}));continue;
+   }
+   const r=ranges[0],len=group.reduce((a,b)=>a+b.length+1,0);
+   if(group.length&&(groupLang!==r.lang||group.length>=3||len+r.text.length>maxChars))flush();
+   groupLang=r.lang;group.push(r.text);
   }
-  flush(true);
-  if(!list.length&&out.length)out[out.length-1].completed=p+1
+  flush();if(pieces.length){pieces[pieces.length-1].completed=p+1;out.push(...pieces)}else if(out.length)out[out.length-1].completed=p+1;
  }
  return out
 }
-
-root.StudioText={englishSpeech,normalize,num,integer,chunks,language,paragraphs,packed,sentences,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
+root.StudioText={skipWeb,scripts,headingAt,estimateDuration,englishSpeech,normalize,num,integer,chunks,language,paragraphs,packed,sentences,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
 })(typeof globalThis!=='undefined'?globalThis:this);
