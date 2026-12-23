@@ -2,7 +2,7 @@
 (function(){
  const MAX_BYTES=50*1024*1024, MAX_CHARS=2000000;
  const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
- let pdfPromise,wordPromise,cfbPromise;
+ let pdfPromise,wordPromise,cfbPromise,ocrPromise;
  function failure(code,detail=''){const e=new Error(detail||code);e.code=code;return e;}
  function loadPDF(){
   if(!pdfPromise)pdfPromise=import(PDF_BASE+'legacy/build/pdf.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=PDF_BASE+'legacy/build/pdf.worker.mjs';return m}).catch(e=>{pdfPromise=null;throw failure('engine',e.message)});
@@ -125,28 +125,105 @@
    para.push(line.text);prev=line;
   }end();return out.join('\n\n');
  }
- async function extractPDF(file,progress){
-  const lib=await loadPDF();let task,doc;
+
+ const OCR_BASE='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/';
+ function loadOCR(){
+  if(window.Tesseract)return Promise.resolve(window.Tesseract);
+  if(!ocrPromise)ocrPromise=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');s.src=OCR_BASE+'tesseract.min.js';s.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(failure('ocr-engine'));s.onerror=()=>reject(failure('ocr-engine'));document.head.append(s);
+  }).catch(e=>{ocrPromise=null;throw e});
+  return ocrPromise;
+ }
+ function checkAbort(signal){if(signal?.aborted)throw failure('cancelled')}
+ // Abort a long operation without committing partial text. Late worker initialization is also cleaned up.
+ function interruptible(promise,signal,timeout=240000){
+  return new Promise((resolve,reject)=>{
+   let settled=false;
+   const finish=(fn,value)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);fn(value)};
+   const abort=()=>finish(reject,failure('cancelled'));
+   const timer=setTimeout(()=>finish(reject,failure('ocr-timeout')),timeout);
+   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+   Promise.resolve(promise).then(v=>finish(resolve,v),e=>finish(reject,e));
+  })
+ }
+ function ocrSession(options,progress){
+  const signal=options?.signal,langs=options?.ocrLang==='urd'?['urd']:options?.ocrLang==='eng'?['eng']:['urd','eng'];
+  let worker=null,closed=false,page=1,total=1;
+  return {
+   async recognize(image,current=1,count=1){
+    checkAbort(signal);page=current;total=count;
+    progress?.({stage:'ocr-loading',page,total,percent:0});
+    if(!worker){
+     const lib=await interruptible(loadOCR(),signal);checkAbort(signal);
+     let rejectEngine;
+     const engineError=new Promise((_,reject)=>{rejectEngine=reject});
+     const creating=lib.createWorker(langs,1,{workerPath:OCR_BASE+'worker.min.js',logger:m=>{
+      if(!closed&&!signal?.aborted)progress?.({stage:m.status==='recognizing text'?'ocr':'ocr-loading',page,total,percent:Math.round((m.progress||0)*100)});
+     },errorHandler:err=>rejectEngine(failure('ocr-engine',String(err)))});
+     creating.then(w=>{if(closed||signal?.aborted)w.terminate().catch(()=>{})}).catch(()=>{});
+     worker=await interruptible(Promise.race([creating,engineError]),signal);
+     await interruptible(worker.setParameters({tessedit_pageseg_mode:'3',preserve_interword_spaces:'0',user_defined_dpi:'300'}),signal);
+    }
+    const {data}=await interruptible(worker.recognize(image),signal);
+    // Tesseract already returns logical Unicode; do not reverse Urdu letters.
+    const text=String(data.text||'').replace(/\r\n?/g,'\n').replace(/[ \t]+\n/g,'\n').split(/\n\s*\n/).map(b=>b.replace(/\n+/g,' ').replace(/[ \t]{2,}/g,' ').trim()).filter(Boolean).join('\n\n');
+    return {text,confidence:Math.round(Number(data.confidence)||0)};
+   },
+   async close(){closed=true;if(worker)try{await worker.terminate()}catch{}}
+  }
+ }
+ async function extractImage(file,progress,options){
+  const session=ocrSession(options,progress);let bitmap,canvas;
+  try{
+   checkAbort(options?.signal);
+   if(typeof createImageBitmap==='function'){
+    bitmap=await createImageBitmap(file);
+    const scale=Math.min(1,3500/Math.max(bitmap.width,bitmap.height),Math.sqrt(10000000/(bitmap.width*bitmap.height)));
+    canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();bitmap=null;
+   }
+   const result=await session.recognize(canvas||file);
+   if(!result.text)throw failure('ocr-empty');return {text:result.text,ocrPages:1,confidence:result.confidence,lowConfidence:result.confidence<75?1:0};
+  }finally{bitmap?.close();if(canvas){canvas.width=0;canvas.height=0}await session.close()}
+ }
+ async function extractPDF(file,progress,options={}){
+  const lib=await loadPDF();let task,doc;const session=ocrSession(options,progress);
   try{
    task=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,cMapUrl:PDF_BASE+'cmaps/',cMapPacked:true,standardFontDataUrl:PDF_BASE+'standard_fonts/'});
    doc=await task.promise;
    if(doc.numPages>1000)throw failure('too-many-pages');
-   const pages=[],empty=[];let total=0;
+   const pages=[],empty=[];let total=0,ocrPages=0,confidenceSum=0,lowConfidence=0;
    for(let i=1;i<=doc.numPages;i++){
-    const p=await doc.getPage(i);const info=await p.getTextContent();const text=pdfPageText(info.items);p.cleanup();
+    checkAbort(options.signal);const p=await doc.getPage(i);let text='';
+    try{
+     if(!options.forceOCR){const info=await p.getTextContent();text=pdfPageText(info.items)}
+     if(options.forceOCR||!text.trim()){
+      const viewport0=p.getViewport({scale:1}),scale=Math.min(300/72,3500/Math.max(viewport0.width,viewport0.height),Math.sqrt(10000000/(viewport0.width*viewport0.height)));
+      const viewport=p.getViewport({scale}),canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      try{
+       const rendering=p.render({canvasContext:canvas.getContext('2d'),viewport,background:'#fff'});
+       const cancelRender=()=>rendering.cancel();options.signal?.addEventListener('abort',cancelRender,{once:true});
+       try{await rendering.promise}catch(e){checkAbort(options.signal);throw e}finally{options.signal?.removeEventListener('abort',cancelRender)}
+       const result=await session.recognize(canvas,i,doc.numPages);text=result.text;ocrPages++;confidenceSum+=result.confidence;if(result.confidence<75)lowConfidence++;
+      }finally{canvas.width=0;canvas.height=0}
+     }
+    }finally{p.cleanup()}
+    checkAbort(options.signal);
     if(text){pages.push(text);total+=text.length;}else empty.push(i);
-    if(total>MAX_CHARS)throw failure('too-long');progress?.({done:i,total:doc.numPages});
+    if(total>MAX_CHARS)throw failure('too-long');progress?.({stage:'pdf',done:i,total:doc.numPages});
    }
-   if(!pages.length)throw failure('scan');
-   return {text:pages.join('\n\n'),pages:doc.numPages,emptyPages:empty};
+   if(!pages.length)throw failure('ocr-empty');
+   return {text:pages.join('\n\n'),pages:doc.numPages,emptyPages:empty,ocrPages,confidence:ocrPages?Math.round(confidenceSum/ocrPages):undefined,lowConfidence};
   }catch(e){if(e?.name==='PasswordException')throw failure('password');throw e}
-  finally{if(task)try{await task.destroy()}catch{}}
+  finally{await session.close();if(task)try{await task.destroy()}catch{}}
  }
- async function read(file,progress){
+ async function read(file,progress,options={}){
+  checkAbort(options.signal);
   if(!file)throw failure('unsupported');
   if(file.size>MAX_BYTES)throw failure('too-large');
   const ext=file.name.split('.').pop().toLowerCase();let result;
-  if(ext==='pdf')result=await extractPDF(file,progress);
+  if(ext==='pdf')result=await extractPDF(file,progress,options);
+  else if(['jpg','jpeg','png','webp','bmp'].includes(ext))result=await extractImage(file,progress,options);
   else if(ext==='docx'){
    const mammoth=await loadWord();
    const converted=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()},{externalFileAccess:false,ignoreEmptyParagraphs:false,convertImage:mammoth.images.imgElement(()=>Promise.resolve({src:''}))});
@@ -158,7 +235,7 @@
    let encoding='utf-8';if(data[0]===255&&data[1]===254)encoding='utf-16le';if(data[0]===254&&data[1]===255)encoding='utf-16be';
    result={text:new TextDecoder(encoding).decode(data)};
   }else throw failure('unsupported');
-  result.text=result.text.trim();
+  checkAbort(options.signal);result.text=result.text.trim();
   if(!result.text)throw failure('empty');
   if(result.text.length>MAX_CHARS)throw failure('too-long');
   return result;
