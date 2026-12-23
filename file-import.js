@@ -2,7 +2,7 @@
 (function(){
  const MAX_BYTES=50*1024*1024, MAX_CHARS=2000000;
  const PDF_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
- let pdfPromise,wordPromise;
+ let pdfPromise,wordPromise,cfbPromise;
  function failure(code,detail=''){const e=new Error(detail||code);e.code=code;return e;}
  function loadPDF(){
   if(!pdfPromise)pdfPromise=import(PDF_BASE+'legacy/build/pdf.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=PDF_BASE+'legacy/build/pdf.worker.mjs';return m}).catch(e=>{pdfPromise=null;throw failure('engine',e.message)});
@@ -16,6 +16,44 @@
    script.onerror=()=>reject(failure('engine'));document.head.append(script);
   }).catch(e=>{wordPromise=null;throw e});
   return wordPromise;
+ }
+ function loadCFB(){
+  if(window.CFB)return Promise.resolve(window.CFB);
+  if(!cfbPromise)cfbPromise=new Promise((resolve,reject)=>{
+   const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/cfb@1.2.2/dist/cfb.min.js';s.onload=()=>window.CFB?resolve(window.CFB):reject(failure('engine'));s.onerror=()=>reject(failure('engine'));document.head.append(s);
+  }).catch(e=>{cfbPromise=null;throw e});return cfbPromise;
+ }
+ // MS-DOC Word 97–2003 binary body extraction from the CLX piece table.
+ function legacyBody(wordBytes,tableBytes){
+  const word=Uint8Array.from(wordBytes),table=Uint8Array.from(tableBytes),w=new DataView(word.buffer),t=new DataView(table.buffer);
+  if(word.length<34||w.getUint16(0,true)!==0xa5ec||w.getUint16(2,true)<0xc1)throw failure('old-word');
+  const flags=w.getUint16(10,true);if(flags&0x8100)throw failure('word-password');
+  let at=32;const csw=w.getUint16(at,true);at+=2+csw*2;
+  const cslw=w.getUint16(at,true);at+=2;const ccpText=w.getUint32(at+12,true);at+=cslw*4;
+  const pairs=w.getUint16(at,true);at+=2;if(pairs<=33||at+34*8>word.length||ccpText>MAX_CHARS)throw failure('old-word');
+  const fc=w.getUint32(at+33*8,true),size=w.getUint32(at+33*8+4,true);if(!size||fc+size>table.length)throw failure('old-word');
+  let p=fc;while(p<fc+size&&table[p]===1){if(p+3>fc+size)throw failure('old-word');p+=3+t.getUint16(p+1,true)}
+  if(p+5>fc+size||table[p]!==2)throw failure('old-word');const length=t.getUint32(p+1,true),base=p+5;if(length<4||(length-4)%12||base+length>fc+size)throw failure('old-word');
+  const count=(length-4)/12,pcd=base+(count+1)*4,lang=w.getUint16(6,true)&0x3ff,decoder=new TextDecoder([1,32,41].includes(lang)?'windows-1256':'windows-1252');
+  const lines=[];for(let j=0;j<count;j++){
+   const start=t.getUint32(base+j*4,true),end=t.getUint32(base+(j+1)*4,true);if(end<start)throw failure('old-word');if(start>=ccpText)break;
+   const chars=Math.min(end,ccpText)-start,fcRaw=t.getUint32(pcd+j*8+2,true),compressed=!!(fcRaw&0x40000000),off=(fcRaw&0x3fffffff)/(compressed?2:1),bytes=chars*(compressed?1:2);
+   if(off+bytes>word.length||off%1)throw failure('old-word');
+   lines.push((compressed?decoder:new TextDecoder('utf-16le')).decode(word.subarray(off,off+bytes)));
+  }
+  // Strip field instructions but retain the displayed field result, and preserve paragraphs.
+  return lines.join('').replace(/\x13[^\x14\x15]*\x14/g,'').replace(/\x13[^\x15]*\x15/g,'').replace(/\x15/g,'').replace(/\r/g,'\n\n').replace(/[\x07\x0b\x0c]/g,'\n').replace(/[\x00-\x08\x0e-\x1f]/g,'').replace(/\n{3,}/g,'\n\n').trim();
+ }
+ async function extractLegacy(file){
+  const data=new Uint8Array(await file.arrayBuffer());
+  if(data[0]===0x50&&data[1]===0x4b){const m=await loadWord();const r=await m.convertToHtml({arrayBuffer:data.buffer},{externalFileAccess:false});return htmlText(r.value)}
+  const cfb=await loadCFB();try{
+   const container=cfb.read(data,{type:'array'}),word=cfb.find(container,'WordDocument')?.content;
+   if(!word||word.length<12)throw failure('old-word');
+   const flags=new DataView(Uint8Array.from(word).buffer).getUint16(10,true);if(flags&0x8100)throw failure('word-password');
+   const table=cfb.find(container,flags&0x0200?'1Table':'0Table')?.content;if(!table)throw failure('old-word');
+   return legacyBody(word,table);
+  }catch(e){if(e.code)throw e;throw failure('old-word')}
  }
  function cleanBlock(s){return String(s||'').replace(/\s+/gu,' ').trim()}
  function htmlText(html){
@@ -113,7 +151,7 @@
    const mammoth=await loadWord();
    const converted=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()},{externalFileAccess:false,ignoreEmptyParagraphs:false,convertImage:mammoth.images.imgElement(()=>Promise.resolve({src:''}))});
    result={text:htmlText(converted.value)};
-  }else if(ext==='doc')throw failure('old-word');
+  }else if(ext==='doc')result={text:await extractLegacy(file)};
   else if(['html','htm'].includes(ext))result={text:htmlText(await file.text())};
   else if(['txt','md','csv','tsv','log'].includes(ext)||/^text\//.test(file.type)){
    const data=new Uint8Array(await file.arrayBuffer());
@@ -125,5 +163,5 @@
   if(result.text.length>MAX_CHARS)throw failure('too-long');
   return result;
  }
- window.StudioImport={read,pdfPageText,htmlText};
+ window.StudioImport={read,pdfPageText,htmlText,legacyBody};
 })();
