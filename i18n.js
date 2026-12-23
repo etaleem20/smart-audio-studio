@@ -1,5 +1,8 @@
 (function(){
 const pairs={
+'انگریزی آواز آزمائیں':'Preview English voice',
+'پانچ نیورل انگریزی آوازیں؛ پہلی بار ہر ماڈل تقریباً 64 MB ڈاؤن لوڈ ہوگا۔':'Five neural English voices; each first use downloads about 64 MB.',
+'پی ڈی ایف (متن والی)، ورڈ DOC/DOCX اور ٹیکسٹ فائل؛ متن اسی ڈیوائس پر کھلے گا۔':'PDF (selectable text), Word DOC/DOCX, and text files; documents are processed on this device.',
 'پی ڈی ایف (متن والی)، ورڈ DOCX اور ٹیکسٹ فائل؛ متن اسی ڈیوائس پر کھلے گا۔':'PDF (selectable text), Word DOCX, and text files; documents are processed on this device.',
 'منتخب نیورل اردو آواز پہلی مرتبہ تقریباً 64 MB ڈاؤن لوڈ کرتی ہے۔ پرانی اسٹوڈیو آواز تقریباً 500 KB ہے۔':'Selected neural Urdu voice downloads about 64 MB on first use. The legacy studio voice is about 500 KB.',
 'Aegis اور Fasih V2 الگ نیورل ماڈلز ہیں؛ پہلی بار ڈاؤن لوڈ میں وقت لگ سکتا ہے۔':'Aegis and Fasih V2 are distinct neural models. First use may take time.',
