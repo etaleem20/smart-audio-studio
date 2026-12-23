@@ -1,5 +1,14 @@
 (function(){
 const pairs={
+'PDF (متن یا اسکین)، Word DOC/DOCX، JPG/PNG اور ٹیکسٹ فائل؛ متن اسی ڈیوائس پر کھلے گا۔':'PDF (text or scanned), Word DOC/DOCX, JPG/PNG and text; processed on this device.',
+'اسکین / تصویر کی شناخت (OCR)':'Scan / image recognition (OCR)',
+'OCR کی زبان':'OCR language',
+'اردو اور انگریزی':'Urdu and English',
+'صرف اردو':'Urdu only',
+'صرف انگریزی':'English only',
+'PDF کے تمام صفحات پر OCR کریں':'Force OCR on every PDF page',
+'عام PDF کا اصل متن پہلے پڑھا جائے گا۔ تصویری صفحات کا OCR خودکار ہے۔ پہلی بار OCR انجن ڈاؤن لوڈ ہوگا؛ متن کی درستگی چیک کریں۔':'Normal PDFs use native text first. Image pages are recognized automatically. First use downloads the OCR engine; review accuracy.',
+'درآمد روکیں':'Cancel import',
 'انگریزی آواز آزمائیں':'Preview English voice',
 'پانچ نیورل انگریزی آوازیں؛ پہلی بار ہر ماڈل تقریباً 64 MB ڈاؤن لوڈ ہوگا۔':'Five neural English voices; each first use downloads about 64 MB.',
 'پی ڈی ایف (متن والی)، ورڈ DOC/DOCX اور ٹیکسٹ فائل؛ متن اسی ڈیوائس پر کھلے گا۔':'PDF (selectable text), Word DOC/DOCX, and text files; documents are processed on this device.',
