@@ -1,5 +1,30 @@
 (function(){
 const pairs={
+"گائیڈ":"Guide",
+"استعمال کی مختصر گائیڈ":"Quick start guide",
+"بند کریں":"Close",
+"Smart Audio Studio کتابوں، رپورٹوں، دستاویزات اور تصویروں کو سننے کے لیے بنایا گیا ہے۔":"Smart Audio Studio turns books, reports, documents and images into audio.",
+"متن شامل کریں اور سنیں":"Import and listen",
+"کلپ بورڈ سے عبارت پیسٹ کریں یا فائل کھولیں۔ PDF، Word، TXT اور تصویری فائلیں معاون ہیں۔":"Paste from the clipboard or open a file. PDF, Word, TXT and images are supported.",
+"آواز کی زبان اور پسندیدہ اردو و انگریزی آواز منتخب کریں۔ مخلوط عبارت میں دونوں زبانوں کے الفاظ اپنی آواز میں پڑھے جائیں گے۔":"Choose the language and your preferred Urdu and English voices. Mixed text uses the matching voice for each language.",
+"سنیں دبائیں؛ وقفہ سے روکیں یا جاری رکھیں۔ عنوانات میں سے کوئی حصہ منتخب کرکے صرف وہ حصہ بھی سن سکتے ہیں۔":"Press Listen; use Pause to pause or resume. Select a heading to listen to just that section.",
+"اسکین شدہ صفحات اور آڈیو":"Scanned pages and audio",
+"تصویری صفحات کا OCR خودکار ہے؛ OCR کی زبان منتخب کریں اور حاصل شدہ متن چیک کریں۔ اصل متن تبدیل کیے بغیر تلفظ کی اصلاح اور WAV آڈیو محفوظ کرنے کی سہولت موجود ہے۔ پہلی مرتبہ ماڈلز ڈاؤن لوڈ ہوتے ہیں؛ رفتار ڈیوائس پر منحصر ہے۔":"OCR runs automatically on image pages; choose its language and check the result. Edit pronunciation without changing the original, or export WAV audio. Models download on first use; speed depends on the device.",
+"موبائل یا کمپیوٹر پر ایپ کی طرح استعمال کریں":"Use as an app on mobile or desktop",
+"Android اور Chrome/Edge ڈیسک ٹاپ: براؤزر کے مینو سے Install app یا Add to Home screen منتخب کریں۔ iPhone/iPad: Safari میں Share پھر Add to Home Screen دبائیں۔ Mac پر Chrome/Edge کا Install اختیار یا Safari میں Add to Dock (معاون ورژن) استعمال کریں۔ یہ ویب ایپ ہے؛ کوئی الگ App Store پیکیج ابھی نہیں۔":"Android and desktop Chrome/Edge: select Install app or Add to Home screen from the browser menu. iPhone/iPad: Safari → Share → Add to Home Screen. On Mac, use Chrome/Edge Install or Safari Add to Dock (supported versions). This is a web app; a separate App Store package is not available yet.",
+"فائلیں اور محفوظ متن اسی براؤزر میں رہتے ہیں؛ مختلف ڈیوائسز پر خودکار ہم آہنگی ابھی نہیں ہے۔":"Files and saved text stay in this browser; automatic cross-device sync is not available yet.",
+"اردو آواز (دستیاب خواتین / مرد آوازیں بھی)":"Urdu voice (female / male options)",
+"عنوانات":"Headings",
+"مکمل عبارت سنیں":"Listen to full text",
+"منتخب عنوان سنیں":"Listen to selected heading",
+"منتخب عنوان":"Selected heading",
+"مکمل عبارت":"Full text",
+"منتخب عنوان سے اسی حصے کی آواز سنیں۔":"Listen to just the selected heading.",
+"کوئی واضح عنوان نہیں ملا؛ پوری عبارت سن سکتے ہیں۔":"No clear headings found; you can listen to the full text.",
+"مکمل عبارت منتخب ہے۔":"Full text selected.",
+"فہرستِ عنوانات":"Contents",
+"عبارت پیسٹ کرنے پر عنوانات یہاں خود ظاہر ہوں گے۔":"Headings will appear here after import.",
+
 'PDF (متن یا اسکین)، Word DOC/DOCX، JPG/PNG اور ٹیکسٹ فائل؛ متن اسی ڈیوائس پر کھلے گا۔':'PDF (text or scanned), Word DOC/DOCX, JPG/PNG and text; processed on this device.',
 'اسکین / تصویر کی شناخت (OCR)':'Scan / image recognition (OCR)',
 'OCR کی زبان':'OCR language',
@@ -49,7 +74,8 @@ function tr(s){return current==='en'?(pairs[s]||s):(rev[s]||s)}
 const originals=[];const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode(n){return n.parentElement?.closest('script,style,textarea,#uiEn,#uiUr')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});
 while(walker.nextNode()){const n=walker.currentNode,txt=n.nodeValue.trim();if(pairs[txt]||rev[txt])originals.push([n,txt,n.nodeValue.match(/^\s*/)[0],n.nodeValue.match(/\s*$/)[0]])}
 const places=[...document.querySelectorAll('[placeholder]')].map(e=>[e,e.placeholder]);for(const o of document.querySelectorAll('#category option'))o.value=o.textContent.trim();
-function apply(){document.documentElement.lang=current;document.documentElement.dir=current==='ur'?'rtl':'ltr';for(const [n,s,b,a] of originals){if(n.isConnected)n.nodeValue=b+tr(s)+a}for(const[e,s]of places)e.placeholder=tr(s);document.getElementById('uiEn').setAttribute('aria-pressed',String(current==='en'));document.getElementById('uiUr').setAttribute('aria-pressed',String(current==='ur'));document.getElementById('theme').setAttribute('aria-label',tr('رنگ تبدیل کریں'));try{localStorage.setItem('studio.ui',current)}catch{}}
+const tips={"clipboard":["کلپ بورڈ سے کاپی شدہ عبارت لائیں۔","Import text copied to your clipboard."],"upload":["PDF، Word، TXT یا تصویری فائل کھولیں۔","Open a PDF, Word, TXT or image file."],"clear":["اصل متن اور موجودہ پلے بیک صاف کریں۔","Clear the current text and playback."],"play":["مکمل عبارت پڑھنا شروع کریں۔","Start reading the full text."],"pause":["آواز عارضی طور پر روکیں یا جاری رکھیں۔","Pause or resume audio."],"stop":["موجودہ آڈیو بند کریں۔","Stop the current audio."],"category":["اپنی عبارت کا کوئی عنوان منتخب کریں۔","Choose a detected heading."],"listenCategory":["صرف منتخب عنوان کا حصہ سنیں۔","Listen to the selected section."],"save":["عبارت اسی براؤزر میں محفوظ کریں۔","Save text in this browser."],"download":["اصل عبارت TXT فائل میں محفوظ کریں۔","Download the original text as TXT."],"lang":["اردو اور انگریزی کی خودکار شناخت یا زبان کی ترجیح۔","Automatic Urdu/English detection or language preference."],"voiceUr":["اردو پڑھنے کے لیے آواز۔","Choose the Urdu reading voice."],"voiceEn":["انگریزی پڑھنے کے لیے آواز۔","Choose the English reading voice."],"previewEnglish":["پوری کتاب کے بغیر آواز کا نمونہ سنیں۔","Listen to a short voice sample instead of the full book."],"rate":["پڑھنے کی رفتار تبدیل کریں۔","Change reading speed."],"ocrLang":["اسکین یا تصویر میں متن کی زبان۔","Language used for recognizing scanned text."],"forceOCR":["عام متن کے بجائے ہر PDF صفحے کو تصویری OCR سے پڑھیں۔","Recognize every PDF page as an image instead of using native text."],"wavStart":["عبارت کی WAV آڈیو فائل تیار کریں۔","Generate a WAV audio file from the text."],"guideButton":["استعمال اور انسٹالیشن کی مختصر مدد۔","Quick usage and installation help."],"install":["معاون براؤزر میں ویب ایپ انسٹال کریں۔","Install the web app in a supported browser."],"theme":["روشن یا گہرے رنگ کا انداز تبدیل کریں۔","Switch between light and dark themes."]};
+function apply(){for(const [id,labels] of Object.entries(tips)){const e=document.getElementById(id);if(e)e.title=labels[current==='en'?1:0];}document.documentElement.lang=current;document.documentElement.dir=current==='ur'?'rtl':'ltr';for(const [n,s,b,a] of originals){if(n.isConnected)n.nodeValue=b+tr(s)+a}for(const[e,s]of places)e.placeholder=tr(s);document.getElementById('uiEn').setAttribute('aria-pressed',String(current==='en'));document.getElementById('uiUr').setAttribute('aria-pressed',String(current==='ur'));document.getElementById('theme').setAttribute('aria-label',tr('رنگ تبدیل کریں'));try{localStorage.setItem('studio.ui',current)}catch{}}
 function set(l){current=l;apply();document.dispatchEvent(new Event('studio-language'))}
 document.getElementById('uiEn').onclick=()=>set('en');document.getElementById('uiUr').onclick=()=>set('ur');apply();window.StudioUI={tr,lang:()=>current};
 })();
