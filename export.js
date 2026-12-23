@@ -18,7 +18,7 @@
   const urduVoice=$('voiceUr').value;neural=urduVoice.startsWith('ur_PK-');
   disposeResult();$('wavProgress').value=0;$('wavStart').disabled=true;$('wavCancel').hidden=false;parts=[];bytes=0;
   msg('آڈیو انجن تیار ہو رہا ہے۔');
-  try{worker=new Worker('./export-worker.js?v=18');resetTimer();
+  try{worker=new Worker('./export-worker.js?v=19');resetTimer();
    const instance=worker;
    instance.onmessage=({data:d})=>{
     if(worker!==instance)return;resetTimer();
