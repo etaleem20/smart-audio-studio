@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>V22 regression</title><h1>V22 speech and heading tests</h1><pre id="out" role="status"></pre><script src="normalize.js?v=22"></script><script>
+const out=document.querySelector('#out');const log=(name,ok,details='')=>out.textContent+=name+': '+(ok?'PASS':'FAIL')+' '+details+'\n';
+const mixed='یہ Mental Strength in Investing ایک اہم موضوع ہے۔';const p=StudioText.plan(mixed);
+log('Mixed Urdu / English',p.length===3&&p[1].lang==='en'&&p[1].text==='Mental Strength in Investing'&&p.every(x=>x.caption===mixed)&&p[2].completed===1,p.map(x=>x.lang+': '+x.text).join(' | '));
+const pure=StudioText.plan('اسمبلی میں بل منظور ہوا۔ بٹکوائن کی قیمت $96,000 ہے۔');log('Urdu pronunciation',pure[0].text.includes('بِل منظور')&&pure[0].text.includes('بِٹ کوائن'),pure[0].text);
+const q=StudioText.plan('Read the report۔ https://example.com OceanofPDF.com');log('URL and punctuation',q.map(x=>x.text).join(' ')==='Read the report.',q.map(x=>x.text).join(' '));
+const lines=['## Economics','','Demand is the amount people are willing to buy.','A small line','more words on a line','Supply is related to price.','','## Market Structure','','A market is a mechanism for exchange.'];const headings=lines.filter((x,i)=>StudioText.headingAt(lines,i));log('Heading recognition',headings.length===2,headings.join(' | '));
+const d=StudioText.estimateDuration(113120);log('Duration conversion',d.minutes===808&&d.hours===13&&d.remainder===28,JSON.stringify(d));
+log('Playback speed estimate',StudioText.estimateDuration(1400,1.25).minutes===8);
+</script>
