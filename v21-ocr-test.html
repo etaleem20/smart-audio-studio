@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>V21 OCR checks</title><h1>V21 OCR tests</h1><p>Generated sample images only; no private documents.</p><pre id="results" role="status">Running…</pre><script src="file-import.js?v=21"></script><script>
+const out=document.querySelector('#results');out.textContent='';const log=x=>out.textContent+=x+'\n';
+function makeCanvas(urdu=false){
+ const c=document.createElement('canvas');c.width=1400;c.height=700;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';x.font='bold 64px Arial';x.fillText('Smart Audio Studio',80,110);x.font='48px Arial';x.fillText('The market report is ready.',80,220);x.fillText('This is a printed test page.',80,340);
+ if(urdu){x.font='54px Arial';x.direction='rtl';x.textAlign='right';x.fillText('پاکستان کی رپورٹ تیار ہے۔',1320,470);x.fillText('اسمبلی میں بل منظور ہوا۔',1320,580)}
+ return c;
+}
+function imagePDF(c){
+ const jpeg=Uint8Array.from(atob(c.toDataURL('image/jpeg',.95).split(',')[1]),b=>b.charCodeAt(0)),enc=new TextEncoder(),pieces=[],offsets=[0];let length=0;
+ const add=x=>{const b=typeof x==='string'?enc.encode(x):x;pieces.push(b);length+=b.length};
+ const obj=(n,...parts)=>{offsets[n]=length;add(n+' 0 obj\n');parts.forEach(add);add('\nendobj\n')};
+ add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 700 350] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');obj(4,'<< /Type /XObject /Subtype /Image /Width 1400 /Height 700 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n',jpeg,'\nendstream');
+ const cmd='q 700 0 0 350 0 0 cm /Im0 Do Q';obj(5,'<< /Length '+cmd.length+' >>\nstream\n'+cmd+'\nendstream');const xref=length;
+ add('xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+ return new File(pieces,'scan.pdf',{type:'application/pdf'});
+}
+(async()=>{
+ const png=new File([await new Promise(r=>makeCanvas(true).toBlob(r,'image/png'))],'mixed.png',{type:'image/png'});
+ for(const [name,file,lang] of [['Mixed Urdu and English PNG',png,'auto'],['Scanned PDF',imagePDF(makeCanvas(false)),'eng']]){
+  log('Running: '+name);try{const result=await StudioImport.read(file,p=>{document.title=name+' '+(p.percent??100)+'%'},{ocrLang:lang});const english=/market report is ready/i.test(result.text),urdu=name.startsWith('Mixed')?/پاکستان|رپورٹ/.test(result.text):true;log(name+': '+(english&&urdu?'PASS':'CHECK TEXT')+' · confidence '+result.confidence+'%\n'+result.text)}catch(e){log(name+': ERROR '+(e.code||'')+' '+e.message)}
+ }
+ log('Finished.');document.title='V21 OCR checks complete';
+})();
+</script>
