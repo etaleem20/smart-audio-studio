@@ -51,7 +51,7 @@
  function start(plan,speed,hooks,urduVoice='studio-local'){
   stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
   let ctx,worker;try{
-   ctx=new C();worker=new Worker('./export-worker.js?v=17');
+   ctx=new C();worker=new Worker('./export-worker.js?v=18');
    const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
    ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
