@@ -15,10 +15,10 @@
   const plan=typeof reportPlan==='function'?reportPlan(text,$('lang').value,300):stagedText(text,$('lang').value);
   if(!plan.length){msg('پہلے عبارت درج کریں۔');return}
   if(plan.length>1600){msg('یہ رپورٹ بہت لمبی ہے؛ اسے دو حصوں میں محفوظ کریں۔');return}
-  const urduVoice=$('voiceUr').value;neural=urduVoice.startsWith('ur_PK-');
+  const urduVoice=$('voiceUr').value;neural=urduVoice.startsWith('ur_PK-')||plan.some(p=>p.lang==='en');
   disposeResult();$('wavProgress').value=0;$('wavStart').disabled=true;$('wavCancel').hidden=false;parts=[];bytes=0;
   msg('آڈیو انجن تیار ہو رہا ہے۔');
-  try{worker=new Worker('./export-worker.js?v=19');resetTimer();
+  try{worker=new Worker('./export-worker.js?v=20');resetTimer();
    const instance=worker;
    instance.onmessage=({data:d})=>{
     if(worker!==instance)return;resetTimer();
@@ -32,7 +32,7 @@
     }else if(d.type==='error'){console.warn('Audio export:',d.reason);failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')}
    };
    instance.onerror=e=>{e.preventDefault();if(worker===instance)failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')};
-   instance.postMessage({type:'generate',parts:plan,speed:Number($('rate').value),urduVoice});
+   instance.postMessage({type:'generate',parts:plan,speed:Number($('rate').value),urduVoice,englishVoice:$('voiceEn').value});
   }catch{failed('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔')}
  };
  $('wavCancel').onclick=()=>{cleanup();$('wavProgress').value=0;msg('آڈیو بنانا بند کر دیا۔')};
