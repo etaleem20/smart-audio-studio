@@ -138,7 +138,7 @@ self.onmessage=async({data})=>{
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
   const out=lang==='ur'?(neural?await synthPiper(text,urduVoice):await synthUr(text)):await (await loadEnglish())(text);
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
-  const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const endedParagraph=parts[i].completed===parts[i].paragraph;const gap=neural&&lang==='ur'?(endedParagraph?.36:/[؟!?]$/.test(text)?.25:.17):.035;const silence=new ArrayBuffer(Math.round(StudioWav.rate*gap/Math.max(.65,Math.min(1.5,speed||1)))*2);totalBytes+=audio.byteLength+silence.byteLength;
+  const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const endedParagraph=parts[i].completed===parts[i].paragraph;const gap=neural&&lang==='ur'?(endedParagraph?.36:/[؟!?]$/.test(text)?.25:.17):lang==='en'?(endedParagraph?.26:.12):.035;const silence=new ArrayBuffer(Math.round(StudioWav.rate*gap/Math.max(.65,Math.min(1.5,speed||1)))*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
   self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:performance.now()-started,seconds,cues,lang},[audio,silence]);
  }
