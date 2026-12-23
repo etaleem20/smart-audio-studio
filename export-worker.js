@@ -89,18 +89,26 @@ const piperPaths={
  'ur_PK-aegis_female-medium':'ur/ur_PK/aegis_female/medium/ur_PK-aegis_female-medium.onnx',
  'ur_PK-fasih-medium':'ur/ur_PK/fasih/medium/ur_PK-fasih-medium.onnx'
 };
-let piperSession=null;
+const englishPiperPaths={
+ 'en_GB-northern_english_male-medium':'en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx',
+ 'en_US-joe-medium':'en/en_US/joe/medium/en_US-joe-medium.onnx',
+ 'en_US-mike-medium':'en/en_US/mike/medium/en_US-mike-medium.onnx',
+ 'en_GB-cori-medium':'en/en_GB/cori/medium/en_GB-cori-medium.onnx',
+ 'en_IN-spicor-medium':'en_IN-dataset=spicor-english-base=ljspeech-epochs=1089.onnx'
+};
+const piperSessions=new Map();
 async function loadPiper(id){
- if(piperSession)return piperSession;
- if(!Object.prototype.hasOwnProperty.call(piperPaths,id))throw Error('Unknown neural Urdu voice');
+ if(piperSessions.has(id))return piperSessions.get(id);
+ const ur=Object.prototype.hasOwnProperty.call(piperPaths,id),indian=id==='en_IN-spicor-medium';
+ if(!ur&&!Object.prototype.hasOwnProperty.call(englishPiperPaths,id))throw Error('Unknown neural voice');
  const tts=await import('https://esm.sh/@jtsage/piper-tts-web@1.2.0?bundle');
  const reader=new tts.CachedFileReader({
-  modelHost:'https://huggingface.co/',modelPathPrefix:'rhasspy/piper-voices/resolve/main',
-  pathMap:piperPaths,cacheFolder:'piper-v17-urdu',
-  progress:p=>{if(p.total)self.postMessage({type:'model-progress',lang:'ur',percent:Math.round(p.loaded/p.total*100)})}
+  modelHost:'https://huggingface.co/',modelPathPrefix:indian?'navgurukul-ai-labs/text-to-speech-en-IN-piper/resolve/d03619e7f66f245ba8d115782d0d0089dd7a030c':'rhasspy/piper-voices/resolve/main',
+  pathMap:ur?piperPaths:englishPiperPaths,cacheFolder:ur?'piper-v17-urdu':'piper-v20-english',
+  progress:p=>{if(p.total)self.postMessage({type:'model-progress',lang:ur?'ur':'en',percent:Math.round(p.loaded/p.total*100)})}
  },msg=>self.postMessage({type:'engine-note',message:String(msg)}));
- piperSession=await tts.TtsSession.create({voiceId:id,fileReader:reader,logger:msg=>self.postMessage({type:'engine-note',message:String(msg)})});
- return piperSession;
+ const session=await tts.TtsSession.create({voiceId:id,fileReader:reader,logger:msg=>self.postMessage({type:'engine-note',message:String(msg)})});
+ piperSessions.set(id,session);return session;
 }
 async function synthPiper(text,id){
  const blob=await (await loadPiper(id)).predict(text);
@@ -129,14 +137,14 @@ async function loadEnglish(){
 self.onmessage=async({data})=>{
  if(data?.type==='credit'){credits++;if(release){release();release=null}return}
  if(running||data?.type!=='generate')return;
- running=true;const {parts,speed,stream=false,urduVoice='studio-local'}=data;const neural=Object.prototype.hasOwnProperty.call(piperPaths,urduVoice);credits=stream?Math.min(48,Math.max(1,Number(data.credits)||48)):Infinity;let totalBytes=0;const loaded=new Set();
+ running=true;const {parts,speed,stream=false,urduVoice='studio-local',englishVoice='en_IN-spicor-medium'}=data;const neural=Object.prototype.hasOwnProperty.call(piperPaths,urduVoice);credits=stream?Math.min(48,Math.max(1,Number(data.credits)||48)):Infinity;let totalBytes=0;const loaded=new Set();
  try{
  for(let i=0;i<parts.length;i++){
   if(stream){while(credits<=0)await new Promise(r=>release=r);credits--}
   const {lang,text}=parts[i];if(!['ur','en'].includes(lang))throw Error('Unsupported language');
-  if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur'){if(neural)await loadPiper(urduVoice);else await loadNano()}else await loadEnglish();loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
+  if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur'){if(neural)await loadPiper(urduVoice);else await loadNano()}else await loadPiper(englishVoice);loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
-  const out=lang==='ur'?(neural?await synthPiper(text,urduVoice):await synthUr(text)):await (await loadEnglish())(text);
+  const out=lang==='ur'?(neural?await synthPiper(text,urduVoice):await synthUr(text)):await synthPiper(text,englishVoice);
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
   const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const endedParagraph=parts[i].completed===parts[i].paragraph;const gap=neural&&lang==='ur'?(endedParagraph?.36:/[؟!?]$/.test(text)?.25:.17):lang==='en'?(endedParagraph?.26:.12):.035;const silence=new ArrayBuffer(Math.round(StudioWav.rate*gap/Math.max(.65,Math.min(1.5,speed||1)))*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
