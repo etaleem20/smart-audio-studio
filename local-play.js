@@ -54,8 +54,8 @@
  function start(plan,speed,hooks,urduVoice='studio-local',englishVoice='en_IN-spicor-medium'){
   stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
   let ctx,worker;try{
-   ctx=new C();worker=new Worker('./export-worker.js?v=20');
-   const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),english:plan.every(p=>p.lang==='en'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
+   ctx=new C();worker=new Worker('./export-worker.js?v=22');
+   const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-')||plan.some(p=>p.lang==='en'),english:plan.every(p=>p.lang==='en'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
    ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
     if(job!==j)return;j.lastActivity=performance.now();
