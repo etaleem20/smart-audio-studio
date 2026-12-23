@@ -35,6 +35,22 @@
   }
   walk(doc.body);return blocks.join('\n\n');
  }
+
+ // Some PDFs encode Arabic glyphs in logical order, others in visual order.
+ // Correct a reversed line only when common Urdu words provide strong evidence.
+ const urduWords=new Set('آج کل پاکستان رپورٹ خبریں خبر اسمبلی میں بل منظور ہوا ہوئی ہوئے ہے ہیں تھا تھی تھے نہیں اور یا کا کی کے کو سے پر تک نے یہ وہ ہم آپ ان اس ایک دو تین چار پانچ لیے لئے بھی اب پھر اگر تو لیکن جبکہ کیونکہ جو کہ کیا کیسے کیوں کہا کرنا کرتے کیا گئی گیا گئے ہوگا ہوگی ہوں ہوگا پڑھ پڑھنا متن اردو انگریزی لفظ جملہ عنوان پیراگراف کتاب تعلیم سکول طلبہ اساتذہ حکومت مارکیٹ قیمت ڈالر روپے فیصد دنیا ملک وقت سال مہینہ دن اہم نئی نیا مکمل معلومات جائزہ تجزیہ بنیاد طریقہ سامنے بعد پہلے ساتھ زیادہ کم بارے افراد تمام مواد فیصلہ'.split(' '));
+ const urduScore=s=>s.normalize('NFKC').replace(/[\u064B-\u065F\u0670]/gu,'').split(/[^\p{Script=Arabic}]+/u).reduce((n,w)=>n+(urduWords.has(w)?(w.length>=3?2:1):0),0);
+ function repairRTL(s){
+  if(!/\p{Script=Arabic}/u.test(s))return s;
+  const tokens=s.match(/[\p{Script=Latin}\p{N}]+(?:[.,:/-][\p{Script=Latin}\p{N}]+)*|[\s\S]/gu)||[];
+  // Keep Latin words/numbers intact; reverse Arabic graphemes rather than individual combining marks.
+  const clusters=[];
+  for(const t of tokens){if(/^\p{M}$/u.test(t)&&clusters.length)clusters[clusters.length-1]+=t;else clusters.push(t)}
+  const reversed=clusters.reverse().join('');
+  const a=urduScore(s),b=urduScore(reversed);
+  return b>=3&&b>=a+3?reversed:s;
+ }
+
  function pdfPageText(items){
   const lines=[];let row=[];
   const flush=()=>{
@@ -49,7 +65,7 @@
     if(prev&&!/\s$/.test(text)&&!/^\s/.test(it.str)&&gap>Math.max(1,it.height*.12))text+=' ';
     text+=it.str;
    }
-   const clean=cleanBlock(text);if(clean)lines.push({text:clean,y:row[0].y,size:Math.max(...row.map(x=>x.height))});
+   const clean=repairRTL(cleanBlock(text));if(clean)lines.push({text:clean,y:row[0].y,size:Math.max(...row.map(x=>x.height))});
    row=[];
   };
   for(const it of items){
