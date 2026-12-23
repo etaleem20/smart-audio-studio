@@ -51,10 +51,10 @@
    if(i!==it.lastCue&&i>=0){it.lastCue=i;j.hooks.word?.(cues[i].index)}
   }catch(e){abort(j,String(e?.message||e))}finally{j.ticking=false}
  }
- function start(plan,speed,hooks,urduVoice='studio-local'){
+ function start(plan,speed,hooks,urduVoice='studio-local',englishVoice='en_IN-spicor-medium'){
   stop();const C=window.AudioContext||window.webkitAudioContext;if(!C||!window.Worker||!window.WebAssembly||!plan.length){hooks.error('Audio is unsupported');return}
   let ctx,worker;try{
-   ctx=new C();worker=new Worker('./export-worker.js?v=19');
+   ctx=new C();worker=new Worker('./export-worker.js?v=20');
    const j=job={ctx,worker,plan,hooks,neural:urduVoice.startsWith('ur_PK-'),english:plan.every(p=>p.lang==='en'),scheduled:[],pending:[],paused:false,done:false,bufferAt:null,hasPlayed:false,lastActivity:performance.now(),lastStatus:0,ticker:null,nextTime:0,ticking:false};
    ctx.resume().catch(()=>abort(j,'Audio context could not start'));
    worker.onmessage=({data:d})=>{
@@ -66,7 +66,7 @@
    };
    worker.onerror=e=>{e.preventDefault();abort(j,e.message||'Worker error')};
    hooks.buffering({seconds:0,remaining:30,initial:true,hasAudio:false});j.ticker=setInterval(()=>tick(j),40);
-   worker.postMessage({type:'generate',stream:true,parts:plan,speed,urduVoice,credits:MAX_PENDING})
+   worker.postMessage({type:'generate',stream:true,parts:plan,speed,urduVoice,englishVoice,credits:MAX_PENDING})
   }catch(e){try{worker?.terminate()}catch{}try{ctx?.close()}catch{}hooks.error(String(e?.message||e))}
  }
  window.StudioLocal={start,stop,pause,resume};window.addEventListener('pagehide',stop);
