@@ -102,13 +102,34 @@ async function readClipboard(auto=false){
 }
 $('clipboard').onclick=()=>readClipboard();window.addEventListener('focus',()=>readClipboard(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)readClipboard(true)});
 $('upload').onclick=()=>$('file').click();
-$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{
- if(!/\.(txt|md|csv|html?)$/i.test(f.name)&&!/^text\//.test(f.type)){state('یہ فائل معاون نہیں ہے۔',true);return}
- if(f.size>8*1024*1024){state('فائل بہت بڑی ہے۔',true);return}
- let t=await f.text();if(/\.html?$/i.test(f.name)){const doc=new DOMParser().parseFromString(t,'text/html');doc.querySelectorAll('script,style,noscript').forEach(el=>el.remove());t=doc.body.textContent||''}imported(t)
- }catch{state('فائل نہیں پڑھی جا سکی۔',true)}finally{$('file').value=''}};
+$('file').onchange=async()=>{
+ const f=$('file').files[0];if(!f)return;
+ const en=StudioUI.lang()==='en',upload=$('upload');upload.disabled=true;
+ const msg=(ur,enText)=>state(en?enText:ur);
+ msg('فائل سے متن نکالا جا رہا ہے…','Extracting document text…');
+ try{
+  const result=await window.StudioImport.read(f,p=>msg('پی ڈی ایف کے صفحات: '+p.done+' / '+p.total,'PDF pages: '+p.done+' / '+p.total));
+  imported(result.text);
+  const pages=result.pages?(en?' · '+result.pages+' pages':' · '+result.pages+' صفحات'):'';
+  const skipped=result.emptyPages?.length||0;
+  state((en?'Imported: ':'فائل درآمد ہو گئی: ')+f.name+pages+(skipped?(en?' · '+skipped+' page(s) had no extractable text; OCR may be needed.':' · '+skipped+' صفحات سے متن نہیں نکلا؛ OCR درکار ہو سکتا ہے۔'):''));
+ }catch(e){
+  const errors={
+   'old-word':['پرانی .doc فائل کو Word میں .docx کے طور پر محفوظ کریں، پھر کھولیں۔','Save this older .doc file as .docx in Word, then import it.'],
+   'scan':['اس PDF میں قابلِ انتخاب متن نہیں ملا؛ یہ اسکین یا تصویر ہو سکتی ہے۔ OCR درکار ہے۔','No selectable text was found in this PDF. A scanned/image PDF needs OCR.'],
+   'password':['PDF پاس ورڈ سے محفوظ ہے؛ پہلے پاس ورڈ والی حفاظت ختم کریں۔','This PDF is password-protected. Please open an unlocked copy.'],
+   'too-large':['فائل 50 MB سے بڑی ہے؛ اسے حصوں میں تقسیم کریں۔','File exceeds 50 MB; split it into smaller files.'],
+   'too-long':['متن بہت طویل ہے؛ فائل کو حصوں میں تقسیم کریں۔','Document text is too long; split it into smaller files.'],
+   'too-many-pages':['PDF میں 1,000 سے زیادہ صفحات ہیں؛ اسے حصوں میں تقسیم کریں۔','PDF exceeds 1,000 pages; split it into smaller files.'],
+   'empty':['فائل میں پڑھنے کے لیے متن نہیں ملا۔','No readable text found in the file.'],
+   'unsupported':['یہ فائل معاون نہیں ہے۔','Unsupported file type.'],
+   'engine':['فائل ریڈر لوڈ نہیں ہوا؛ انٹرنیٹ چیک کرکے دوبارہ آزمائیں۔','Document reader could not load. Check internet and retry.']
+  };
+  const m=errors[e?.code]||['فائل نہیں پڑھی جا سکی؛ فائل فارمیٹ یا خرابی چیک کریں۔','Could not read the file; check its format or integrity.'];state(en?m[1]:m[0],true);console.warn('Document import:',e?.message||e);
+ }finally{upload.disabled=false;$('file').value=''}
+};
 $('clear').onclick=()=>{stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);update();retryAt=0;retryText=''};
-function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;return voices.find(v=>v.voiceURI===$(lang==='ur'?'voiceUr':'voiceEn').value)||voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
+function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
 function controls(){$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
@@ -178,9 +199,25 @@ function play(){
  }
  next()
 }
+// Shorter English generation units improve time-to-first-audio while retaining complete sentences.
+function englishBufferPlan(plan){
+ if(!plan.every(p=>p.lang==='en'))return plan;
+ let first=true;
+ return plan.flatMap(p=>{
+  const sentences=T.sentences(p.text);if(!sentences.length)return [p];
+  const groups=[];let group=[],len=0;
+  const flush=()=>{if(group.length)groups.push(group.join(' '));group=[];len=0};
+  for(const s of sentences){
+   if(group.length&&(group.length>=2||len+s.text.length>260))flush();
+   group.push(s.text);len+=s.text.length+1;
+   if(first){flush();first=false}
+  }flush();
+  return groups.map((text,i)=>({...p,text,completed:i===groups.length-1?p.completed:p.paragraph-1}));
+ });
+}
 function playLocal(text,mode){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const urduVoice=$('voiceUr').value,neural=urduVoice.startsWith('ur_PK-');const full=reportPlan(text,mode,520);if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const urduVoice=$('voiceUr').value,neural=urduVoice.startsWith('ur_PK-');const full=englishBufferPlan(reportPlan(text,mode,520));if(!full.length)return;const start=localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
  const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem('studio.model.v8.'+l)!=='yes'}catch{return true}});
  if(neural&&langs.includes('ur')){
   let seen=false;try{seen=localStorage.getItem('studio.model.v17.'+urduVoice)==='yes'}catch{}
