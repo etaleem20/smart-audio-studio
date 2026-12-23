@@ -22,7 +22,8 @@ function voiceList(){
 voiceList();synth?.addEventListener?.('voiceschanged',voiceList);
 function paragraphLabel(done,total){return StudioUI.lang()==='en'?done+' / '+total+' paragraphs read':total+' میں سے '+done+' پیراگراف مکمل'}
 function updateStats(){const t=$('source').value,n=t.trim()?t.trim().split(/\s+/).length:0,p=T.paragraphs(t).length;$('count').textContent=StudioUI.lang()==='en'?n+' words · '+p+' paragraphs':n+' الفاظ · '+p+' پیراگراف';$('estimate').textContent=StudioUI.lang()==='en'?'Estimated duration: '+Math.ceil(n/140)+' min':'تقریبی دورانیہ: '+Math.ceil(n/140)+' منٹ'}
-function update(){const t=$('source').value;updateStats();$('normalized').value=T.normalize(t,{clean:true,numbers:true,lang:$('lang').value})}
+let manualPronunciation=false;
+function update(){manualPronunciation=false;const t=$('source').value;updateStats();$('normalized').value=T.normalize(t,{clean:true,numbers:true,lang:$('lang').value})}
 function reportPlan(text,mode,limit){const original=$('source').value;const norm=T.normalize(original,{clean:true,numbers:true,lang:mode});const plan=T.plan(norm.trim()===text.trim()?original:text,mode,limit);if(!$('voiceUr').value.startsWith('ur_PK-'))return plan;
  // One complete sentence per neural Urdu segment; preserve paragraph completion on the last sentence.
  return plan.flatMap(p=>{if(p.lang!=='ur')return [p];const ss=T.sentences(p.text);return ss.map((s,i)=>({...p,text:s.text,completed:i===ss.length-1?p.completed:p.paragraph-1}))});
@@ -82,7 +83,7 @@ function outlineSelectedText(){
 
 function imported(t){stop(false);$('source').value=String(t);update();scanOutline();persistDraft();retryAt=0;retryText='';state('عبارت وصول ہو گئی۔')}
 $('source').addEventListener('input',()=>{if(playing)stop(false);retryAt=0;retryText='';localResume=null;update();scanOutline();saveDraftSoon();state('')});
-$('normalized').addEventListener('input',()=>{if(playing)stop(false);retryAt=0;retryText='';localResume=null});
+$('normalized').addEventListener('input',()=>{manualPronunciation=true;if(playing)stop(false);retryAt=0;retryText='';localResume=null});
 for(const k of settings)$(k).addEventListener('change',()=>{pref();if(k==='voiceUr'&&playing)stop(false);if(k==='lang'){if(playing)stop(false);retryAt=0;retryText='';update()}});
 window.addEventListener('pagehide',persistDraft);
 function sliders(){$('rateText').textContent=Number($('rate').value).toFixed(2)+'×';$('pitchText').textContent=Number($('pitch').value).toFixed(1)}sliders();$('rate').oninput=sliders;$('pitch').oninput=sliders;
@@ -118,6 +119,7 @@ function showCaption(text){
  captionWords=[];
  const segments=T.sentences(text);
  if(!segments.length){live.textContent=text;setCaptionMode('line');return}
+ if(segments.length===1)live.classList.add('single-sentence');
  let cursor=0;
  for(const s of segments){
   if(s.index>cursor)live.append(document.createTextNode(text.slice(cursor,s.index)));
@@ -210,10 +212,10 @@ $('listenCategory').onclick=()=>{
  const selected=outlineSelectedText();
  if(!selected){update();play();return}
  stop(false);
- $('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});
+ manualPronunciation=false;$('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});
  play();
 };
-$('play').onclick=()=>{if(!playing&&!paused){update();}play()};$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
+$('play').onclick=()=>{if(!playing&&!paused&&!manualPronunciation){update();}play()};$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
 function getHistory(){try{const list=JSON.parse(localStorage.getItem('studio.history')||'[]');return Array.isArray(list)?list.filter(x=>x&&typeof x.text==='string'):[]}catch{return[]}}
 function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
 $('save').onclick=()=>{const t=$('source').value.trim();if(!t){state('محفوظ کرنے کے لیے عبارت نہیں۔',true);return}try{let list=getHistory();list.unshift({id:Date.now(),date:new Date().toISOString(),text:t,category:'عام عبارت'});localStorage.setItem('studio.history',JSON.stringify(list));renderHistory();state('عبارت اسی براؤزر میں محفوظ ہو گئی۔')}catch{state('مقامی اسٹوریج میں جگہ کم ہے۔',true)}};
