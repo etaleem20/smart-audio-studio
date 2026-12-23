@@ -60,8 +60,18 @@ function extraEnglish(t){for(const [a,b] of extraEntries)t=t.replace(new RegExp(
 function ur(t){t=extraEnglish(digits(t));t=t.replace(/والٹ/g,'والِٹ').replace(/کرپٹو/g,'کرِپٹو').replace(/بٹکوائن/g,'بِٹ کوائن').replace(/آوے/g,'آووے');for(const [a,b] of Object.entries(terms))t=t.replace(new RegExp('\\b'+a+'\\b','gi'),b);t=t.replace(/\b(?:market\s+cap|marketcap)\b/gi,'مارکیٹ کیپ').replace(/\b[A-Z]{2,6}\b/g,a=>[...a].map(x=>({A:'اے',B:'بی',C:'سی',D:'ڈی',E:'ای',F:'ایف',G:'جی',H:'ایچ',I:'آئی',J:'جے',K:'کے',L:'ایل',M:'ایم',N:'این',O:'او',P:'پی',Q:'کیو',R:'آر',S:'ایس',T:'ٹی',U:'یو',V:'وی',W:'ڈبلیو',X:'ایکس',Y:'وائی',Z:'زیڈ'})[x]).join(' ')).replace(/(?<![\p{L}\p{M}])مدد(?![\p{L}\p{M}])/gu,'مَدَد').replace(/(?<![\p{L}\p{M}])سود(?![\p{L}\p{M}])/gu,'سُود').replace(/(?<![\p{L}\p{M}])حجم(?![\p{L}\p{M}])/gu,'حَجم').replace(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/g,(m,y,mo,d)=>'سال '+num(y)+'، مہینہ '+num(mo)+'، تاریخ '+num(d));t=t.replace(/\b(\d{1,2}):(\d{2})\b/g,(m,h,mi)=>num(h)+' بج کر '+num(mi)+' منٹ');
 t=t.replace(/([$€£])\s*(\d[\d,٬]*(?:[.٫]\d+)?)/g,(m,c,n)=>{const unit={'$':'ڈالر','€':'یورو','£':'پاؤنڈ'}[c],parts=n.replace(/[,٬]/g,'').replace('٫','.').split('.');return parts[1]?.length===2?num(parts[0])+' '+unit+' اور '+num(parts[1])+' '+(c==='£'?'پنس':'سینٹ'):num(n)+' '+unit});t=t.replace(/\b(\d[\d,٬]*(?:[.٫]\d+)?)\s*(trillion|billion|million|thousand)\b/gi,(m,n,k)=>num(n)+' '+({trillion:'ٹریلین',billion:'ارب',million:'ملین',thousand:'ہزار'}[k.toLowerCase()]));
 t=t.replace(/([+−-]?)(\d[\d,٬]*(?:[.٫]\d+)?)\s*[%٪]/g,(m,sign,n)=>(sign==='-'||sign==='−'?'منفی ':sign==='+'?'مثبت ':'')+num(n)+' فیصد');return contextPronunciation(pronunciation(t.replace(/([+−-]?)(\d[\d,٬]*(?:[.٫]\d+)?)/g,(m,sign,n)=>(sign==='-'||sign==='−'?'منفی ':sign==='+'?'مثبت ':'')+num(n)).replace(/[A-Za-z]+/g,a=>[...a.toUpperCase()].map(x=>({A:'اے',B:'بی',C:'سی',D:'ڈی',E:'ای',F:'ایف',G:'جی',H:'ایچ',I:'آئی',J:'جے',K:'کے',L:'ایل',M:'ایم',N:'این',O:'او',P:'پی',Q:'کیو',R:'آر',S:'ایس',T:'ٹی',U:'یو',V:'وی',W:'ڈبلیو',X:'ایکس',Y:'وائی',Z:'زیڈ'})[x]).join(' '))))}
-function language(t){const ur=(t.match(/[\p{Script=Arabic}]/gu)||[]).length,en=(t.match(/[A-Za-z]/g)||[]).length;return ur>0&&ur>=en*.35?'ur':'en'}
-function normalize(t,o={}) {if(o.clean!==false)t=t.replace(/https?:\/\/\S+|www\.\S+/gi,'').replace(/\bREPORT_(?:START|END)\b/g,'').replace(/(?:^|\s)(?:[a-fA-F0-9]{8,})(?=\s*$)/gm,(m)=>/[a-f]/i.test(m)&&/\d/.test(m)?'':m).replace(/\p{Extended_Pictographic}|[\uFE0F\u200D]/gu,'').replace(/([*#_~`|])+/g,' ').replace(/^[ \t]*[-—─]{2,}[ \t]*$/gm,'');if(o.numbers!==false)t=t.split('\n').map(x=>(o.lang==='ur'||(o.lang!=='en'&&language(x)==='ur'))?ur(x):x).join('\n');return t.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim()}
+function language(t){const ur=([...t].filter(c=>/\p{Script=Arabic}/u.test(c)&&/\p{L}/u.test(c))).length,en=(t.match(/[A-Za-z]/g)||[]).length;return ur>0&&ur>=en*.35?'ur':'en'}
+function englishSpeech(t){
+ return String(t).replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/gu,'')
+ .replace(/[۔．｡]+/gu,'.').replace(/[؟]/gu,'?').replace(/[،]/gu,',').replace(/[؛]/gu,';')
+ .replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)&15))
+ .replace(/[\u066B]/gu,'.').replace(/[\u066C]/gu,',')
+ .replace(/["“”«»„‟]/gu,'').replace(/[‘’]/gu,"'")
+ .replace(/[•▪◦●◆■□✓]/gu,' ').replace(/(^|\s)[–—−-]+(?=\s|[A-Za-z]|$)/gu,'$1')
+ .replace(/([.!?])(?:\s*\1)+/g,'$1').replace(/^[\p{P}\p{S}\s]+$/gu,'')
+ .replace(/[ \t]{2,}/g,' ').trim()
+}
+function normalize(t,o={}) {if(o.clean!==false)t=t.replace(/https?:\/\/\S+|www\.\S+/gi,'').replace(/\bREPORT_(?:START|END)\b/g,'').replace(/(?:^|\s)(?:[a-fA-F0-9]{8,})(?=\s*$)/gm,(m)=>/[a-f]/i.test(m)&&/\d/.test(m)?'':m).replace(/\p{Extended_Pictographic}|[\uFE0F\u200D]/gu,'').replace(/([*#_~`|])+/g,' ').replace(/^[ \t]*[-—─]{2,}[ \t]*$/gm,'');if(o.numbers!==false)t=t.split('\n').map(x=>(o.lang==='ur'||(o.lang!=='en'&&language(x)==='ur'))?ur(x):englishSpeech(x)).join('\n');return t.replace(/[ \t]{2,}/g,' ').replace(/\n{3,}/g,'\n\n').trim()}
 function chunks(t,limit=220){let a=[];for(let p of t.split(/\n+/)){let words=p.split(/(?<=[۔.!?؟])\s+/);for(const sentence of words){let s='';for(const w of sentence.trim().split(/\s+/)){if(!w)continue;if(s&&s.length+w.length+1>limit){a.push(s);s=''}if(w.length>limit){if(s){a.push(s);s=''}for(let i=0;i<w.length;i+=limit)a.push(w.slice(i,i+limit))}else s+=(s?' ':'')+w}if(s)a.push(s)}}return a}
 
 function paragraphs(text){
@@ -74,9 +84,9 @@ function paragraphs(text){
   return words<=8&&raw.length<=85&&!/[۔.!?؟]$/.test(raw)&&!/[0-9۰-۹٠-٩]/.test(raw)&&!/^[-•▪]\s/.test(raw)&&(/[:：]$/.test(raw)||words<=5);
  };
  for(const line0 of String(text||'').replace(/\r\n?/g,'\n').split('\n')){
-  const line=line0.trim();if(!line){flush();continue}
+  const line=line0.trim();if(!line){flush();continue}if(/^[\p{P}\p{S}\s]+$/u.test(line)){flush();continue}
   if(/^[-—─]{2,}$/.test(line)||/^REPORT_(START|END)$/.test(line)||/^(?:https?:\/\/|www\.)\S+$/i.test(line)||(/^[a-f0-9]{8,}$/i.test(line)&&/[a-f]/i.test(line)&&/\d/.test(line)))continue;
-  if(heading(line)){flush();heads.push(line.replace(/^#{1,6}\s+/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').replace(/[:：]$/,'')+'۔');continue}
+  if(heading(line)){flush();heads.push(line.replace(/^#{1,6}\s+/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').replace(/[:：]$/,'')+(language(line)==='ur'?'۔':'.'));continue}
   body.push(line);
  }
  flush();
@@ -116,6 +126,7 @@ function plan(text,mode='auto',limit=440){
   for(let i=0;i<list.length;i++){
    const item=list[i],len=group.reduce((a,b)=>a+b.text.length+1,0);
    if(group.length&&(group.length>=3||len+item.text.length>maxChars))flush(false);
+   if(lang==='en'&&!/[\p{L}\p{N}]/u.test(item.text))continue;
    group.push(item);
   }
   flush(true);
@@ -124,5 +135,5 @@ function plan(text,mode='auto',limit=440){
  return out
 }
 
-root.StudioText={normalize,num,integer,chunks,language,paragraphs,packed,sentences,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
+root.StudioText={englishSpeech,normalize,num,integer,chunks,language,paragraphs,packed,sentences,plan};if(typeof module!=='undefined')module.exports=root.StudioText;
 })(typeof globalThis!=='undefined'?globalThis:this);
