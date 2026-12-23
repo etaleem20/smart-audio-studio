@@ -109,20 +109,34 @@ async function readClipboard(auto=false){
  finally{clipboardBusy=false}
 }
 $('clipboard').onclick=()=>readClipboard();window.addEventListener('focus',()=>readClipboard(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)readClipboard(true)});
+let fileAbort=null;
 $('upload').onclick=()=>$('file').click();
+$('cancelImport').onclick=()=>{fileAbort?.abort();$('cancelImport').disabled=true};
 $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return;
  const en=StudioUI.lang()==='en',upload=$('upload');upload.disabled=true;
+ const controller=new AbortController();fileAbort=controller;const cancel=$('cancelImport');cancel.hidden=false;cancel.disabled=false;
  const msg=(ur,enText)=>state(en?enText:ur);
  msg('فائل سے متن نکالا جا رہا ہے…','Extracting document text…');
  try{
-  const result=await window.StudioImport.read(f,p=>msg('پی ڈی ایف کے صفحات: '+p.done+' / '+p.total,'PDF pages: '+p.done+' / '+p.total));
+  const result=await window.StudioImport.read(f,p=>{
+   if(p.stage==='ocr'||p.stage==='ocr-loading'){
+    const label=p.stage==='ocr'?'OCR':'OCR engine';const ur=p.stage==='ocr'?'تصویر سے متن':'OCR انجن تیار ہو رہا ہے';
+    msg(ur+' · '+p.page+' / '+p.total+' · '+p.percent+'%',label+' · '+p.page+' / '+p.total+' · '+p.percent+'%');
+   }else msg('پی ڈی ایف کے صفحات: '+p.done+' / '+p.total,'PDF pages: '+p.done+' / '+p.total);
+  },{ocrLang:$('ocrLang').value,forceOCR:$('forceOCR').checked,signal:controller.signal});
   imported(result.text);
   const pages=result.pages?(en?' · '+result.pages+' pages':' · '+result.pages+' صفحات'):'';
   const skipped=result.emptyPages?.length||0;
-  state((en?'Imported: ':'فائل درآمد ہو گئی: ')+f.name+pages+(skipped?(en?' · '+skipped+' page(s) had no extractable text; OCR may be needed.':' · '+skipped+' صفحات سے متن نہیں نکلا؛ OCR درکار ہو سکتا ہے۔'):''));
+  const ocr=result.ocrPages?(en?' · OCR: '+result.ocrPages+' page(s) · confidence '+result.confidence+'%':' · OCR: '+result.ocrPages+' صفحات · اعتماد '+result.confidence+'%'):'';
+  const warning=result.ocrPages?(en?' · Review OCR text before listening.':' · سننے سے پہلے OCR متن کی جانچ کریں۔'):'';
+  state((en?'Imported: ':'فائل درآمد ہو گئی: ')+f.name+pages+ocr+(skipped?(en?' · '+skipped+' page(s) had no readable text.':' · '+skipped+' صفحات سے متن نہیں ملا۔'):'')+warning);
  }catch(e){
   const errors={
+   'cancelled':['فائل کی درآمد روک دی گئی؛ پچھلا متن برقرار ہے۔','Import cancelled; previous text is unchanged.'],
+   'ocr-engine':['OCR انجن لوڈ نہیں ہوا؛ انٹرنیٹ چیک کریں۔','OCR engine could not load; check internet and retry.'],
+   'ocr-timeout':['OCR میں بہت دیر ہوئی؛ تصویر کا سائز کم کریں یا چھوٹی PDF آزمائیں۔','OCR timed out; try a smaller image or PDF.'],
+   'ocr-empty':['تصویر یا اسکین میں پڑھنے کے قابل متن نہیں ملا؛ صاف تصویر یا درست زبان آزمائیں۔','No readable OCR text found. Try a clearer scan or a different OCR language.'],
    'old-word':['یہ پرانی Word فائل قابلِ مطالعہ نہیں؛ Word 97–2003 کی غیر محفوظ فائل یا DOCX آزمائیں۔','This legacy file is unreadable; try an unlocked Word 97–2003 DOC or DOCX.'],
    'word-password':['Word فائل پاس ورڈ سے محفوظ ہے۔','The Word file is password-protected.'],
    'scan':['اس PDF میں قابلِ انتخاب متن نہیں ملا؛ یہ اسکین یا تصویر ہو سکتی ہے۔ OCR درکار ہے۔','No selectable text was found in this PDF. A scanned/image PDF needs OCR.'],
@@ -135,7 +149,7 @@ $('file').onchange=async()=>{
    'engine':['فائل ریڈر لوڈ نہیں ہوا؛ انٹرنیٹ چیک کرکے دوبارہ آزمائیں۔','Document reader could not load. Check internet and retry.']
   };
   const m=errors[e?.code]||['فائل نہیں پڑھی جا سکی؛ فائل فارمیٹ یا خرابی چیک کریں۔','Could not read the file; check its format or integrity.'];state(en?m[1]:m[0],true);console.warn('Document import:',e?.message||e);
- }finally{upload.disabled=false;$('file').value=''}
+ }finally{upload.disabled=false;cancel.hidden=true;fileAbort=null;$('file').value=''}
 };
 $('clear').onclick=()=>{stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);update();retryAt=0;retryText=''};
 function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(lang==='en'||chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
