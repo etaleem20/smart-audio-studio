@@ -73,9 +73,11 @@ function englishSpeech(t){
 }
 // Skip addresses and website labels, including bare domains in imported books.
 function skipWeb(t){
- return String(t||'')
+ const raw=String(t||'');const report=/\bREPORT_(?:START|END)\b/.test(raw)||/\[[^\]\r\n]+\]\(\s*https?:\/\//i.test(raw);
+ const cleaned=report?raw.replace(/([۔.!?؟][ \t]+)\d{4}(?=[ \t]*[،,]?[ \t]*(?:$|\n))/gm,'$1'):raw;
+ return cleaned
   // Markdown source citations: suppress their visible label and URL for speech only.
-  .replace(/\[[^\]\r\n]+\]\(\s*(?:https?:\/\/|www\.)[^\s)\r\n]+\s*\)/giu,'')
+  .replace(/\[[^\]\r\n]+\]\(\s*(?:https?:\/\/|www\.)[^\s)\r\n]+\s*\)(?:[ \t]+[0-9a-f]{4}(?=[ \t]*[،,]?[ \t]*(?:$|\n)))?/gu,'')
   .replace(/\[(?:الٹرنیٹیو\s+ڈاٹ\s+می|alternative\.me|بائنانس\s+سولانا)\]\(\s*/giu,'')
   .replace(/^[ \t]*(?:الٹرنیٹیو\s+ڈاٹ\s+می|alternative\.me)[ \t]*(?:[،,:؛.]\s*)?(?=$|\n)/gimu,'')
   // Citation IDs occur at the end of a source or sentence; retain ordinary numbers and non-source identifiers.
