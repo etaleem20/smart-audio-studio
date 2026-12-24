@@ -1,5 +1,6 @@
 (function(){
 const pairs={
+"بُک مارک محفوظ کریں":"Save bookmark","آخری مقام سے سنیں":"Resume last position","محفوظ بُک مارکس":"Saved bookmarks",
 "پچھلا حصہ":"Previous part","دوبارہ سنیں":"Replay part","اگلا حصہ":"Next part",
 "گائیڈ":"Guide",
 "استعمال کی مختصر گائیڈ":"Quick start guide",
