@@ -134,6 +134,11 @@ async function loadEnglish(){
  english=await pipeline('text-to-speech','Xenova/mms-tts-eng',{dtype:'q8',revision:'d2243e1',device:'wasm',progress_callback:p=>{if(p.status==='progress')self.postMessage({type:'model-progress',lang:'en',percent:Math.round(p.progress||0)})}});
  return english;
 }
+// Voice- and rate-specific prepared PCM; bounded local cache, never changes source text.
+let cacheDb;
+function audioDb(){if(cacheDb)return cacheDb;cacheDb=new Promise(resolve=>{try{const q=indexedDB.open('studio-pcm-v23',1);q.onupgradeneeded=()=>{const s=q.result.createObjectStore('pcm',{keyPath:'key'});s.createIndex('at','at');q.result.createObjectStore('meta',{keyPath:'key'}).createIndex('at','at')};q.onsuccess=()=>resolve(q.result);q.onerror=()=>resolve(null);q.onblocked=()=>resolve(null)}catch{resolve(null)}});return cacheDb}
+async function cachedAudio(key){try{const db=await audioDb();if(!db)return null;return await new Promise(resolve=>{const q=db.transaction('pcm','readonly').objectStore('pcm').get(key);q.onsuccess=()=>resolve(q.result||null);q.onerror=()=>resolve(null)})}catch{return null}}
+async function storeAudio(key,data){try{const db=await audioDb();if(!db)return;const bytes=data.audio.byteLength+data.silence.byteLength;if(bytes>8*1024*1024)return;await new Promise(resolve=>{const tx=db.transaction(['pcm','meta'],'readwrite'),s=tx.objectStore('pcm'),meta=tx.objectStore('meta'),at=Date.now();s.put({key,at,bytes,...data});meta.put({key,at,bytes});const all=meta.index('at').openCursor();let entries=[],sum=0;all.onsuccess=()=>{const c=all.result;if(c){entries.push([c.primaryKey,c.value.bytes]);sum+=c.value.bytes;c.continue();return}while(entries.length>180||sum>96*1024*1024){const [k,b]=entries.shift();sum-=b;s.delete(k);meta.delete(k)}};tx.oncomplete=tx.onerror=tx.onabort=()=>resolve()})}catch{}}
 self.onmessage=async({data})=>{
  if(data?.type==='credit'){credits++;if(release){release();release=null}return}
  if(running||data?.type!=='generate')return;
@@ -142,13 +147,15 @@ self.onmessage=async({data})=>{
  for(let i=0;i<parts.length;i++){
   if(stream){while(credits<=0)await new Promise(r=>release=r);credits--}
   const {lang,text}=parts[i];if(!['ur','en'].includes(lang))throw Error('Unsupported language');
+  const key=JSON.stringify([lang,lang==='ur'?urduVoice:englishVoice,text,Number(speed)||1,!!parts[i].joined,parts[i].completed===parts[i].paragraph]);
+  const hit=await cachedAudio(key);if(hit){const {audio,silence,seconds,cues}=hit;totalBytes+=audio.byteLength+silence.byteLength;if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:0,seconds,cues,lang,cached:true},[audio,silence]);continue}
   if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur'){if(neural)await loadPiper(urduVoice);else await loadNano()}else await loadPiper(englishVoice);loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
   const out=lang==='ur'?(neural?await synthPiper(text,urduVoice):await synthUr(text)):await synthPiper(text,englishVoice);
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
   const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const endedParagraph=parts[i].completed===parts[i].paragraph;const gap=parts[i].joined?.035:neural&&lang==='ur'?(endedParagraph?.36:/[؟!?]$/.test(text)?.25:.17):lang==='en'?(endedParagraph?.26:.12):.035;const silence=new ArrayBuffer(Math.round(StudioWav.rate*gap/Math.max(.65,Math.min(1.5,speed||1)))*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
-  self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:performance.now()-started,seconds,cues,lang},[audio,silence]);
+  const ms=performance.now()-started;await storeAudio(key,{audio,silence,seconds,cues});self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms,seconds,cues,lang},[audio,silence]);
  }
  self.postMessage({type:'done',totalBytes});
  }catch(e){self.postMessage({type:'error',reason:String(e?.message||e).slice(0,220)})}
