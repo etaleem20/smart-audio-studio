@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id), T=StudioText, tr=StudioUI.tr; let voices=[], queue=[], current=0, token=0, playing=false, paused=false, lastClipboard='', installEvent, activeUtterance=null, watchdog=null, draftTimer=null, clipboardBusy=false, retryAt=0, retryText='',localPlaying=false,paragraphDone=0,paragraphTotal=0,activePlan=[],localResume=null,seekSession=null,seekDragging=false;
+let readingDoc='';const reading=StudioReading.create({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
 const synth=window.speechSynthesis, settings=['lang','voiceUr','voiceEn','rate','pitch'];
 let lastStatus='',lastError=false;function state(m,error=false){lastStatus=m;lastError=error;$('status').textContent=tr(m);$('status').hidden=!m;$('status').classList.toggle('error',error)}
 function pref(){try{saved=Object.fromEntries(settings.map(k=>[k,$(k).value]));localStorage.setItem('studio.settings',JSON.stringify(saved))}catch{}}
@@ -42,7 +43,7 @@ function saveDraftSoon(){clearTimeout(draftTimer);draftTimer=setTimeout(persistD
 
 let outlineSections=[],selectedOutline=-1;
 function scanOutline(){
- const source=$('source').value.replace(/\r\n?/g,'\n'),lines=source.split('\n'),sections=[];
+ const source=$('source').value.replace(/\r\n?/g,'\n'),lines=source.split('\n'),sections=[];readingDoc=source.trim()?StudioReading.fingerprint($('source').value):'';
  let offset=0;
  for(let i=0;i<lines.length;i++){
   const raw=lines[i],trim=raw.trim(),plain=trim.replace(/^#{1,6}\s*/,'').replace(/^\*{1,2}|\*{1,2}$/g,'').trim();
@@ -66,7 +67,7 @@ function scanOutline(){
    btn.classList.add('selected');
    state((StudioUI.lang()==='en'?'Selected section: ':'منتخب حصہ: ')+s.title);
   };el.append(btn);
- });
+ });refreshReading();
 }
 function updateSectionStats(){
  const part=outlineSelectedText();
@@ -148,8 +149,8 @@ $('file').onchange=async()=>{
 };
 $('clear').onclick=()=>{clearSeek();localResume=null;stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);clearSeek();localResume=null;update();retryAt=0;retryText=''};
 function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(lang==='en'||chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
-function clearSeek(){seekSession=null;seekDragging=false;refreshSeek()}
-function seekState(text,mode,index,parts,local){return {text,mode,index,parts,total:parts.length,local,paragraphs:[...new Set(parts.map(p=>p.paragraph))],pendingParagraph:null}}
+function clearSeek(){seekSession=null;seekDragging=false;refreshSeek();refreshReading()}
+function seekState(text,mode,index,parts,local){return {text,mode,index,parts,total:parts.length,local,paragraphs:[...new Set(parts.map(p=>p.paragraph))],pendingParagraph:null,readingContext:readingContext(text,mode)}}
 function refreshSeek(){const s=seekSession,range=$('seek');range.disabled=!s;range.max=Math.max(0,(s?.paragraphs.length||1)-1);const en=StudioUI.lang()==='en';range.setAttribute('aria-label',en?'Choose paragraph':'پیراگراف منتخب کریں');range.title=en?'Choose a paragraph, then press Listen.':'پیراگراف منتخب کریں، پھر سنیں دبائیں۔';
  const active=s?.pendingParagraph??s?.parts[s.index]?.paragraph;const position=s?Math.max(0,s.paragraphs.indexOf(active)):0;if(!seekDragging)range.value=position;
  const p=s?.paragraphs[Number(range.value)];$('seekPosition').textContent=s?(en?'Paragraph ':'پیراگراف ')+p+' / '+s.parts.at(-1).paragraphTotal+(s.pendingParagraph!==null?(en?' · Press Listen':' · سنیں دبائیں'):''):'';
@@ -160,7 +161,37 @@ function selectParagraph(){const s=seekSession;if(!s)return;const target=s.parag
  s.pendingParagraph=target;s.index=s.parts.findIndex(p=>p.paragraph===target);if(playing||paused)stop(false);localResume=null;retryText='';retryAt=0;controls();state('');
 }
 $('seek').addEventListener('input',()=>{seekDragging=true;refreshSeek()});$('seek').addEventListener('change',selectParagraph);$('seek').addEventListener('blur',()=>{if(seekDragging){seekDragging=false;refreshSeek()}});$('seekPrev').onclick=()=>seekAt(seekSession.index-1);$('seekRepeat').onclick=()=>seekAt(seekSession.index);$('seekNext').onclick=()=>seekAt(seekSession.index+1);
-function controls(){refreshSeek();$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
+
+function readingContext(text,mode){
+ if(!readingDoc)return null;const source=$('source').value,opts={clean:true,numbers:true,lang:mode};
+ if(T.normalize(source,opts).trim()===text.trim())return {key:readingDoc,scope:'all'};
+ const scope=$('category').value,part=outlineSelectedText();if(scope!=='all'&&part&&T.normalize(part,opts).trim()===text.trim())return {key:readingDoc,scope};
+ return null; // Temporary preview and manually edited speech text cannot overwrite document progress.
+}
+function readingPosition(complete=false){const s=seekSession,c=s?.readingContext;if(!c||c.key!==readingDoc)return null;const paragraph=s.pendingParagraph??s.parts[s.index]?.paragraph;if(!paragraph)return null;return {key:c.key,scope:c.scope,paragraph,complete}}
+function readingLabel(p){const en=StudioUI.lang()==='en';const title=p.scope==='all'?(en?'Full text':'مکمل عبارت'):(outlineSections[Number(p.scope)]?.title||(en?'Section':'عنوان'));return title+' · '+(en?'Paragraph ':'پیراگراف ')+p.paragraph}
+function refreshReading(){
+ const en=StudioUI.lang()==='en',d=readingDoc?reading.get(readingDoc):{last:null,marks:[]},list=$('bookmarkList'),previous=list.value;
+ $('bookmarkAdd').disabled=!readingPosition();$('readingResume').disabled=!d.last||!!d.last.complete;list.setAttribute('aria-label',en?'Saved bookmarks':'محفوظ بُک مارکس');
+ list.replaceChildren(new Option(en?'Saved bookmarks':'محفوظ بُک مارکس',''));for(const m of d.marks)list.add(new Option(readingLabel(m),m.id));
+ if(d.marks.some(m=>m.id===previous))list.value=previous;list.disabled=!d.marks.length;$('bookmarkOpen').disabled=!list.value;$('bookmarkRemove').disabled=!list.value;
+ $('readingInfo').textContent=d.last?(en?'Last heard: ':'آخری مقام: ')+readingLabel(d.last)+(d.last.complete?(en?' · Completed':' · مکمل'):''):'';
+}
+function rememberReading(complete=false){const p=readingPosition(complete);if(!p||seekSession.pendingParagraph!==null)return;const old=reading.get(p.key).last;if(old?.paragraph===p.paragraph&&old.scope===p.scope&&!!old.complete===complete)return;reading.last(p.key,{scope:p.scope,paragraph:p.paragraph,complete});refreshReading()}
+function openReading(p){
+ if(!p||!readingDoc)return;const mode=$('lang').value;const s=p.scope==='all'?null:outlineSections[Number(p.scope)];
+ if(p.scope!=='all'&&!s)return;
+ if(playing||paused)stop(false);clearSeek();localResume=null;retryAt=0;retryText='';
+ $('category').value=p.scope;selectedOutline=p.scope==='all'?-1:Number(p.scope);updateSectionStats();[...$('outlineList').children].forEach((b,i)=>b.classList.toggle('selected',i===selectedOutline));
+ manualPronunciation=false;const raw=s?$('source').value.slice(s.start,s.end).trim():$('source').value;const t=T.normalize(raw,{clean:true,numbers:true,lang:mode});$('normalized').value=t;play(t,null,p.paragraph);
+}
+$('bookmarkAdd').onclick=()=>{const p=readingPosition();if(!p)return;const ok=reading.add(p.key,{scope:p.scope,paragraph:p.paragraph});refreshReading();state(ok?(StudioUI.lang()==='en'?'Bookmark saved.':'بُک مارک محفوظ ہو گیا۔'):(StudioUI.lang()==='en'?'Could not save bookmark.':'بُک مارک محفوظ نہیں ہو سکا۔'),!ok)};
+$('readingResume').onclick=()=>{const p=reading.get(readingDoc).last;if(p&&!p.complete)openReading(p)};
+$('bookmarkList').onchange=()=>{const chosen=!!$('bookmarkList').value;$('bookmarkOpen').disabled=!chosen;$('bookmarkRemove').disabled=!chosen};
+$('bookmarkOpen').onclick=()=>openReading(reading.get(readingDoc).marks.find(m=>m.id===$('bookmarkList').value));
+$('bookmarkRemove').onclick=()=>{const id=$('bookmarkList').value;if(!id)return;if(reading.remove(readingDoc,id))refreshReading();else state(StudioUI.lang()==='en'?'Could not remove bookmark.':'بُک مارک حذف نہیں ہو سکا۔',true)};
+
+function controls(){refreshSeek();refreshReading();$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
 function resetCaption(){live.className='';live.removeAttribute('lang');live.textContent=tr('عبارت چلنے پر یہاں نظر آئے گی۔');captionWords=[];setCaptionMode('ready')}
@@ -216,11 +247,11 @@ function play(overrideText=null,seekIndex=null,targetParagraph=null){
  const id=++token;playing=true;controls();state('');
  function next(){
  if(id!==token)return;clearWatch();
- if(current>=queue.length){activeUtterance=null;playing=false;paused=false;retryAt=0;retryText='';controls();$('progress').value=100;$('part').textContent=tr('مکمل عبارت پڑھ لی گئی۔');setCaptionMode('complete');$('part').textContent=paragraphLabel(paragraphTotal,paragraphTotal);state('');return}
+ if(current>=queue.length){rememberReading(true);activeUtterance=null;playing=false;paused=false;retryAt=0;retryText='';controls();$('progress').value=100;$('part').textContent=tr('مکمل عبارت پڑھ لی گئی۔');setCaptionMode('complete');$('part').textContent=paragraphLabel(paragraphTotal,paragraphTotal);state('');return}
  try{
-  const lang=langFor(queue[current],current),v=selected.get(lang),u=new SpeechSynthesisUtterance(queue[current]);activeUtterance=u;u.voice=v;u.lang=v.lang;u.rate=Number($('rate').value);u.pitch=Number($('pitch').value);
+  const lang=langFor(queue[current],current),v=selected.get(lang),u=new SpeechSynthesisUtterance(lang==='ur'?StudioUrduPhones.speechText(queue[current]):queue[current]);activeUtterance=u;u.voice=v;u.lang=v.lang;u.rate=Number($('rate').value);u.pitch=Number($('pitch').value);
   seekSession.index=current;refreshSeek();$('progress').value=paragraphDone/Math.max(1,paragraphTotal)*100;$('part').textContent=pieceLabel();showCaption(queue[current]);
-  u.onstart=()=>{if(id===token)armWatch(id)};
+  u.onstart=()=>{if(id===token){rememberReading();armWatch(id)}};
   u.onboundary=e=>{if(id===token){if(e.name!=='sentence')highlightBoundary(e.charIndex);armWatch(id)}};
   u.onend=()=>{if(id===token&&activeUtterance===u){activeUtterance=null;clearWatch();paragraphDone=Math.max(paragraphDone,activePlan[current]?.completed||0);current++;retryAt=current;next()}};
   u.onerror=e=>{if(id===token)fail(id,(StudioUI.lang()==='en'?'Speech error: ':'آواز کی خرابی: ')+e.error)};
@@ -264,10 +295,10 @@ function playLocal(text,mode,seekIndex=null,targetParagraph=null){
   buffering:d=>{if(id!==token||paused)return;if(!d?.hasAudio){state('آڈیو تیار ہو رہی ہے۔');return}const en=StudioUI.lang()==='en';state(en?'Buffering audio: '+Math.round(d.seconds)+' s ready · '+d.remaining+' s to start':'آڈیو ذخیرہ: '+Math.round(d.seconds)+' سیکنڈ تیار · آغاز تک '+d.remaining+' سیکنڈ')},
   stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state((StudioUI.lang()==='en'?'Voice model: ':'وائس ماڈل: ')+(d.percent||0)+'%');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&!live.classList.contains('is-current')&&!lastStatus.startsWith('Buffering')&&!lastStatus.startsWith('آڈیو ذخیرہ'))state('آڈیو تیار ہو رہی ہے۔')},
   metric:d=>{if(id!==token)return;if(d.cached){$('engineStats').textContent=StudioUI.lang()==='en'?'Reusing prepared audio':'پہلے سے تیار آڈیو';return}const speed=d.seconds/Math.max(.001,d.ms/1000);$('engineStats').textContent=(StudioUI.lang()==='en'?'Generation: ':'آڈیو بنانے کی رفتار: ')+speed.toFixed(2)+'× '+(StudioUI.lang()==='en'?'real time':'حقیقی وقت')+' · '+(d.ms/1000).toFixed(1)+'s / '+d.seconds.toFixed(1)+'s';},
-  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;seekSession.index=start+current;refreshSeek();try{localStorage.setItem(meta.lang==='en'?'studio.model.v20.'+englishVoice:meta.lang==='ur'&&neural?'studio.model.v17.'+urduVoice:'studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();if(!meta.caption||live.textContent!==meta.caption)showCaption(meta.caption||text);if(meta.caption)highlightBoundary(0,true);state('')},
+  part:(text,index,total,meta)=>{if(id!==token)return;current=index-1;seekSession.index=start+current;refreshSeek();rememberReading();try{localStorage.setItem(meta.lang==='en'?'studio.model.v20.'+englishVoice:meta.lang==='ur'&&neural?'studio.model.v17.'+urduVoice:'studio.model.v8.'+meta.lang,'yes')}catch{}$('progress').value=paragraphDone/paragraphTotal*100;$('part').textContent=pieceLabel();if(!meta.caption||live.textContent!==meta.caption)showCaption(meta.caption||text);if(meta.caption)highlightBoundary(0,true);state('')},
   word:index=>{if(id===token&&!paused&&!activePlan[current]?.caption)highlightBoundary(index,true)},
   finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
-  complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
+  complete:()=>{if(id!==token)return;rememberReading(true);playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
  },urduVoice,englishVoice,{immediate:seekIndex!==null||targetParagraph!==null})
 }
