@@ -148,10 +148,18 @@ $('file').onchange=async()=>{
 };
 $('clear').onclick=()=>{clearSeek();localResume=null;stop(false);$('source').value='';update();scanOutline();persistDraft();state('');retryAt=0;retryText=''};$('refresh').onclick=()=>{if(playing)stop(false);clearSeek();localResume=null;update();retryAt=0;retryText=''};
 function decideVoice(lang){const chosen=$(lang==='ur'?'voiceUr':'voiceEn').value;if(lang==='en'||chosen==='studio-local'||chosen.startsWith('ur_PK-'))return null;const explicit=voices.find(v=>v.voiceURI===chosen);if(explicit)return explicit;if(lang==='en'){const candidates=voices.filter(v=>v.lang.toLowerCase().startsWith('en'));return candidates.find(v=>v.localService&&v.default)||candidates.find(v=>v.localService&&/^en-(GB|US)/i.test(v.lang))||candidates.find(v=>v.localService)||candidates[0]}return voices.find(v=>v.lang.toLowerCase().startsWith(lang+'-pk'))||voices.find(v=>v.lang.toLowerCase().startsWith(lang))}
-function clearSeek(){seekSession=null;refreshSeek()}
-function refreshSeek(){const s=seekSession,range=$('seek');range.disabled=!s;range.max=Math.max(0,(s?.total||1)-1);if(!seekDragging)range.value=s?.index||0;const en=StudioUI.lang()==='en';range.setAttribute('aria-label',en?'Audio position':'آڈیو میں مقام');range.title=en?'Drag to a different spoken part':'دوسرے حصے پر جانے کے لیے کھینچیں';$('seekPosition').textContent=s?(en?'Part ':'حصہ ')+((seekDragging?Number(range.value):s.index)+1)+' / '+s.total:'';$('seekPrev').disabled=!s||s.index===0;$('seekNext').disabled=!s||s.index>=s.total-1;$('seekRepeat').disabled=!s;}
+function clearSeek(){seekSession=null;seekDragging=false;refreshSeek()}
+function seekState(text,mode,index,parts,local){return {text,mode,index,parts,total:parts.length,local,paragraphs:[...new Set(parts.map(p=>p.paragraph))],pendingParagraph:null}}
+function refreshSeek(){const s=seekSession,range=$('seek');range.disabled=!s;range.max=Math.max(0,(s?.paragraphs.length||1)-1);const en=StudioUI.lang()==='en';range.setAttribute('aria-label',en?'Choose paragraph':'پیراگراف منتخب کریں');range.title=en?'Choose a paragraph, then press Listen.':'پیراگراف منتخب کریں، پھر سنیں دبائیں۔';
+ const active=s?.pendingParagraph??s?.parts[s.index]?.paragraph;const position=s?Math.max(0,s.paragraphs.indexOf(active)):0;if(!seekDragging)range.value=position;
+ const p=s?.paragraphs[Number(range.value)];$('seekPosition').textContent=s?(en?'Paragraph ':'پیراگراف ')+p+' / '+s.parts.at(-1).paragraphTotal+(s.pendingParagraph!==null?(en?' · Press Listen':' · سنیں دبائیں'):''):'';
+ $('seekPrev').disabled=!s||s.index===0;$('seekNext').disabled=!s||s.index>=s.total-1;$('seekRepeat').disabled=!s;}
 function seekAt(index){const s=seekSession;if(!s)return;seekDragging=false;index=Math.max(0,Math.min(s.total-1,index));play(s.text,index)}
-$('seek').addEventListener('input',()=>{seekDragging=true;refreshSeek()});$('seek').addEventListener('change',()=>seekAt(Number($('seek').value)));$('seekPrev').onclick=()=>seekAt(seekSession.index-1);$('seekRepeat').onclick=()=>seekAt(seekSession.index);$('seekNext').onclick=()=>seekAt(seekSession.index+1);
+function selectParagraph(){const s=seekSession;if(!s)return;const target=s.paragraphs[Number($('seek').value)];seekDragging=false;if(target===undefined){refreshSeek();return}
+ // A slider gesture selects a paragraph only; stop current playback after release, never auto-start.
+ s.pendingParagraph=target;s.index=s.parts.findIndex(p=>p.paragraph===target);if(playing||paused)stop(false);localResume=null;retryText='';retryAt=0;controls();state('');
+}
+$('seek').addEventListener('input',()=>{seekDragging=true;refreshSeek()});$('seek').addEventListener('change',selectParagraph);$('seek').addEventListener('blur',()=>{if(seekDragging){seekDragging=false;refreshSeek()}});$('seekPrev').onclick=()=>seekAt(seekSession.index-1);$('seekRepeat').onclick=()=>seekAt(seekSession.index);$('seekNext').onclick=()=>seekAt(seekSession.index+1);
 function controls(){refreshSeek();$('play').disabled=playing&&!paused;$('pause').disabled=!playing;$('stop').disabled=!playing;$('pause').textContent=tr(paused?'جاری رکھیں':'وقفہ')}
 const live=$('liveCaption');let captionState='ready',captionWords=[];
 function setCaptionMode(m){captionState=m;$('captionMode').textContent=tr(({ready:'تیار',line:'حصہ وار کیپشن',word:'لفظ بہ لفظ',timed:'لفظی ہائی لائٹ',paused:'وقفہ جاری ہے',complete:'پڑھنا مکمل'})[m])}
@@ -193,18 +201,18 @@ function armWatch(id){clearWatch();if(paused||!playing)return;
  const ms=Math.max(45000, (queue[current]?.length||0)*300/Math.max(.65,Number($('rate').value)));
  watchdog=setTimeout(()=>fail(id,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔'),ms)
 }
-function play(overrideText=null,seekIndex=null){
- if(paused&&seekIndex===null){resumePlayback();return}
+function play(overrideText=null,seekIndex=null,targetParagraph=null){
+ if(paused&&seekIndex===null&&targetParagraph===null){resumePlayback();return}
  const t=(overrideText??$('normalized').value).trim();if(!t){state('پہلے عبارت درج کریں۔',true);return}
  const mode=$('lang').value,plan=reportPlan(t,mode,520),chunks=plan.map(p=>p.text);if(!chunks.length){state('پہلے عبارت درج کریں۔',true);return}
  voiceList();const langFor=(x,i)=>plan[i].lang;
  const selected=new Map([...new Set(chunks.map(langFor))].map(l=>[l,decideVoice(l)]));
  const missing=[...selected].filter(([,v])=>!v).map(([l])=>l);
  if(missing.length||!synth||typeof SpeechSynthesisUtterance!=='function'){
-  playLocal(t,mode,seekIndex);return
+  playLocal(t,mode,seekIndex,targetParagraph);return
  }
- const start=seekIndex===null?(retryText===t?Math.min(retryAt,chunks.length-1):0):Math.min(seekIndex,chunks.length-1);
- stop(false);seekSession={text:t,mode,index:start,total:chunks.length,local:false};queue=chunks;activePlan=plan;paragraphTotal=plan.at(-1)?.paragraphTotal||0;paragraphDone=Math.max(0,(plan[start]?.paragraph||1)-1);retryText=t;retryAt=start;current=start;
+ const start=targetParagraph!==null?Math.max(0,plan.findIndex(p=>p.paragraph===targetParagraph)):seekIndex===null?(retryText===t?Math.min(retryAt,chunks.length-1):0):Math.min(seekIndex,chunks.length-1);
+ stop(false);seekSession=seekState(t,mode,start,plan,false);queue=chunks;activePlan=plan;paragraphTotal=plan.at(-1)?.paragraphTotal||0;paragraphDone=Math.max(0,(plan[start]?.paragraph||1)-1);retryText=t;retryAt=start;current=start;
  const id=++token;playing=true;controls();state('');
  function next(){
  if(id!==token)return;clearWatch();
@@ -237,9 +245,9 @@ function englishBufferPlan(plan){
   return groups.map((text,i)=>({...p,text,completed:i===groups.length-1?p.completed:p.paragraph-1}));
  });
 }
-function playLocal(text,mode,seekIndex=null){
+function playLocal(text,mode,seekIndex=null,targetParagraph=null){
  if(!window.StudioLocal||!window.StudioPlan){state('آواز کا انجن دستیاب نہیں۔',true);return}
- const urduVoice=$('voiceUr').value,englishVoice=$('voiceEn').value,neural=urduVoice.startsWith('ur_PK-');const full=englishBufferPlan(reportPlan(text,mode,520));if(!full.length)return;const start=seekIndex!==null?Math.max(0,Math.min(seekIndex,full.length-1)):localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
+ const urduVoice=$('voiceUr').value,englishVoice=$('voiceEn').value,neural=urduVoice.startsWith('ur_PK-');const full=englishBufferPlan(reportPlan(text,mode,520));if(!full.length)return;const start=targetParagraph!==null?Math.max(0,full.findIndex(p=>p.paragraph===targetParagraph)):seekIndex!==null?Math.max(0,Math.min(seekIndex,full.length-1)):localResume?.text===text&&localResume?.mode===mode?Math.min(localResume.index,full.length-1):0;const plan=full.slice(start);
  const langs=[...new Set(plan.map(p=>p.lang))];let first=langs.filter(l=>{try{return localStorage.getItem(l==='en'?'studio.model.v20.'+englishVoice:'studio.model.v8.'+l)!=='yes'}catch{return true}});
  if(neural&&langs.includes('ur')){
   let seen=false;try{seen=localStorage.getItem('studio.model.v17.'+urduVoice)==='yes'}catch{}
@@ -251,7 +259,7 @@ function playLocal(text,mode,seekIndex=null){
   const prompt=StudioUI.lang()==='en'?'First use downloads '+(ur?'Urdu (0.5 MB voice + pronunciation engine)':'')+(ur&&en?' + ':'')+(en?'English neural voice (~64 MB)':'')+' plus the engine. Wi-Fi recommended. Continue?':'پہلی بار '+(ur?'اردو (تقریباً 500 KB کا وائس ماڈل اور تلفظ کا انجن)':'')+(ur&&en?' اور ':'')+(en?'انگریزی نیورل آواز (تقریباً 64 MB)':'')+' کے ساتھ وائس انجن ڈاؤن لوڈ ہوگا۔ وائی فائی بہتر ہے۔ جاری رکھیں؟';
   if(!confirm(prompt))return
  }
- stop(false);seekSession={text,mode,index:start,total:full.length,local:true};const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
+ stop(false);seekSession=seekState(text,mode,start,full,true);const id=++token;playing=true;localPlaying=true;queue=plan.map(x=>x.text);activePlan=plan;current=0;paragraphTotal=full.at(-1).paragraphTotal;paragraphDone=Math.max(0,plan[0].paragraph-1);localResume={text,mode,index:start};controls();
  window.StudioLocal.start(plan,Number($('rate').value),{
   buffering:d=>{if(id!==token||paused)return;if(!d?.hasAudio){state('آڈیو تیار ہو رہی ہے۔');return}const en=StudioUI.lang()==='en';state(en?'Buffering audio: '+Math.round(d.seconds)+' s ready · '+d.remaining+' s to start':'آڈیو ذخیرہ: '+Math.round(d.seconds)+' سیکنڈ تیار · آغاز تک '+d.remaining+' سیکنڈ')},
   stage:d=>{if(id!==token||paused)return;if(d.type==='loading')state('وائس ماڈل لوڈ ہو رہا ہے۔');if(d.type==='model-progress')state((StudioUI.lang()==='en'?'Voice model: ':'وائس ماڈل: ')+(d.percent||0)+'%');if(d.type==='model-ready'){$('engineStats').textContent=(StudioUI.lang()==='en'?'Engine ready: ':'انجن تیار: ')+(d.ms/1000).toFixed(1)+'s';}if(d.type==='part'&&!live.classList.contains('is-current')&&!lastStatus.startsWith('Buffering')&&!lastStatus.startsWith('آڈیو ذخیرہ'))state('آڈیو تیار ہو رہی ہے۔')},
@@ -261,7 +269,7 @@ function playLocal(text,mode,seekIndex=null){
   finished:(index,meta,next)=>{if(id!==token)return;localResume.index=start+index;paragraphDone=Math.max(paragraphDone,meta.completed||0);$('part').textContent=pieceLabel();$('progress').value=paragraphDone/paragraphTotal*100},
   complete:()=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;localResume=null;paragraphDone=paragraphTotal;$('progress').value=100;$('part').textContent=pieceLabel();setCaptionMode('complete');state('');controls()},
   error:reason=>{if(id!==token)return;playing=false;paused=false;localPlaying=false;controls();state('آڈیو نہیں بن سکی۔ انٹرنیٹ اور براؤزر کی مطابقت چیک کریں۔',true);$('engineStats').textContent=reason||''}
- },urduVoice,englishVoice,{immediate:seekIndex!==null})
+ },urduVoice,englishVoice,{immediate:seekIndex!==null||targetParagraph!==null})
 }
 $('previewEnglish').onclick=()=>{stop(false);playLocal('Welcome to Smart Audio Studio. A good book is a quiet friend, opening a new window on the world. Take your time, enjoy the story, and listen to every word.','en')};
 $('category').addEventListener('change',()=>{
@@ -275,7 +283,7 @@ $('listenCategory').onclick=()=>{
  manualPronunciation=false;$('normalized').value=T.normalize(selected,{clean:true,numbers:true,lang:$('lang').value});
  play();
 };
-$('play').onclick=()=>{if(!playing&&!paused&&localResume&&seekSession?.local&&localResume.text===seekSession.text){playLocal(seekSession.text,seekSession.mode,seekSession.index);return}if(!playing&&!paused&&!manualPronunciation){update();}play()};$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
+$('play').onclick=()=>{if(seekSession?.pendingParagraph!==null&&seekSession?.pendingParagraph!==undefined){const s=seekSession;play(s.text,null,s.pendingParagraph);return}if(!playing&&!paused&&localResume&&seekSession?.local&&localResume.text===seekSession.text){playLocal(seekSession.text,seekSession.mode,seekSession.index);return}if(!playing&&!paused&&!manualPronunciation){update();}play()};$('pause').onclick=()=>{if(!playing)return;if(paused){resumePlayback();return}if(localPlaying){window.StudioLocal.pause();paused=true;controls();setCaptionMode('paused');return}try{synth.pause();paused=true;clearWatch();controls();setCaptionMode('paused')}catch{fail(token,'آواز رک گئی۔ دوبارہ سنیں دبائیں۔')}};$('stop').onclick=()=>stop();
 function getHistory(){try{const list=JSON.parse(localStorage.getItem('studio.history')||'[]');return Array.isArray(list)?list.filter(x=>x&&typeof x.text==='string'):[]}catch{return[]}}
 function renderHistory(){const list=getHistory(),el=$('history');el.replaceChildren();if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=tr('ابھی کوئی عبارت محفوظ نہیں۔');el.append(p)}for(const item of list){const row=document.createElement('div');row.className='history-item';const detail=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=tr(item.category);small.textContent=new Date(item.date).toLocaleString(StudioUI.lang()==='en'?'en-GB':'ur-PK');detail.append(b,small);const open=document.createElement('button');open.className='ghost';open.textContent=tr('کھولیں');open.onclick=()=>{imported(item.text)};const del=document.createElement('button');del.className='danger';del.textContent=tr('حذف');del.onclick=()=>{if(confirm(tr('یہ محفوظ عبارت حذف کریں؟'))){try{localStorage.setItem('studio.history',JSON.stringify(getHistory().filter(x=>x.id!==item.id)));renderHistory()}catch{state('متن محفوظ نہیں ہو سکا۔',true)}}};row.append(detail,open,del);el.append(row)}}
 $('save').onclick=()=>{const t=$('source').value.trim();if(!t){state('محفوظ کرنے کے لیے عبارت نہیں۔',true);return}try{let list=getHistory();list.unshift({id:Date.now(),date:new Date().toISOString(),text:t,category:'عام عبارت'});localStorage.setItem('studio.history',JSON.stringify(list));renderHistory();state('عبارت اسی براؤزر میں محفوظ ہو گئی۔')}catch{state('مقامی اسٹوریج میں جگہ کم ہے۔',true)}};
