@@ -1,5 +1,5 @@
 /* Local audio generation. Urdu: Nano Urdu TTS (UnityAlgo/Zafar205), model CC BY-NC 4.0; sanoTTS runtime MIT; eSpeak NG GPL-3.0-or-later. See upstream source: https://github.com/Zafar205/nano-urdu-tts */
-importScripts('./wav.js');
+importScripts('./wav.js','./urdu-phonemes.js?v=24');
 const nanoBase='https://cdn.jsdelivr.net/gh/Zafar205/nano-urdu-tts@b9840832c56eec11842997cfd0e91ea0e947bf61/public/wasm/';
 const vocab={"a":0,"ai":1,"au":2,"aɪ":3,"aʊ":4,"aː":5,"b":6,"bʰ":7,"bː":8,"c":9,"cʰ":10,"d":11,"dʰ":12,"dː":13,"e":14,"eː":15,"f":16,"h":17,"i":18,"ie":19,"iː":20,"j":21,"ja":22,"ju":23,"k":24,"kh":25,"kʰ":26,"kː":27,"l":28,"m":29,"n":30,"oː":31,"p":32,"ph":33,"pʰ":34,"q":35,"qː":36,"r":37,"s":38,"sx":39,"t":40,"th":41,"tʃ":42,"tʰ":43,"tː":44,"u":45,"uː":46,"w":47,"x":48,"z":49,"|":50,"ã":51,"ð":52,"õ":53,"ĩ":54,"ũ":55,"ɐ":56,"ɔ":57,"ɔː":58,"ɖ":59,"ɖʰ":60,"ə":61,"əl":62,"ɛ":63,"ɛː":64,"ɟ":65,"ɟʰ":66,"ɟː":67,"ɡ":68,"ɡʰ":69,"ɣ":70,"ɪ":71,"ɪː":72,"ɹ":73,"ɾ":74,"ʂ":75,"ʃ":76,"ʈ":77,"ʈʰ":78,"ʊ":79,"ʊː":80,"ʋ":81,"ʌ":82,"ʐ":83,"ʔ":84,"θ":85,"ẽ":86,"ẽː":87};
 let nanoReady=null,english=null,running=false,credits=0,release=null;
@@ -53,7 +53,7 @@ const pronunciation={
  'مستحکم':['m','ʊ','s','t','ə','h','k','ɪ','m']
 };
 const wordKey=s=>s.normalize('NFKC').replace(/[\p{M}\p{P}\p{S}\p{Cf}]/gu,'');
-function corrected(m){const key=wordKey(m[0]);return key==='بٹ'&&!m[0].includes('ِ')?undefined:pronunciation[key]}
+function corrected(m){const ipa=StudioUrduPhones.spoken(m[0].replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu,''));if(ipa){try{return phones(ipa).flat()}catch{}}const key=wordKey(m[0]);return key==='بٹ'&&!m[0].includes('ِ')?undefined:pronunciation[key]}
 function weightsFor(text){return [...text.matchAll(/\S+/g)].filter(x=>/[\p{L}\p{N}]/u.test(x[0])).map(x=>({index:x.index,weight:Math.max(1,[...wordKey(x[0])].length)}))}
 function cuesFor(weights,seconds,offset=0){const total=weights.reduce((a,b)=>a+b.weight,0)||1;let progress=0;return weights.map(x=>{const cue={index:x.index,at:offset+seconds*progress/total};progress+=x.weight;return cue})}
 function sentencePlan(es,sentence){
@@ -96,6 +96,35 @@ const englishPiperPaths={
  'en_GB-cori-medium':'en/en_GB/cori/medium/en_GB-cori-medium.onnx',
  'en_IN-spicor-medium':'en_IN-dataset=spicor-english-base=ljspeech-epochs=1089.onnx'
 };
+// Same Piper Urdu voice config, phonemizer and ONNX inference; explicit IPA overrides bypass eSpeak's vowel guesses.
+const UR_PHONEMIZER='https://cdn.jsdelivr.net/gh/jtsage/piper-tts-web@e617726b29e370c352f6f70541078b86d7ad95924/src/piper.js';
+const UR_WASM='https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+async function correctedPiperSession(reader,id){
+ const [{createPiperPhonemize},mod,configBlob,modelBlob]=await Promise.all([import(UR_PHONEMIZER),import('https://esm.sh/onnxruntime-web@1.22.0?bundle'),reader.loadVoice(id,true),reader.loadVoice(id)]);
+ const ort=mod.default?.InferenceSession?mod.default:mod,config=JSON.parse(await configBlob.text());
+ ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';ort.env.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(4,navigator.hardwareConcurrency||1)):1;
+ const session=await ort.InferenceSession.create(await modelBlob.arrayBuffer());
+ async function phonemizeBatch(texts){
+  if(!texts.length)return [];
+  const results=[];let error='';
+  const es=await createPiperPhonemize({print:line=>{try{const p=JSON.parse(line);if(Array.isArray(p.phoneme_ids))results.push(p)}catch{}},printErr:m=>{error=String(m)},locateFile:url=>url.endsWith('.wasm')?UR_WASM+'.wasm':url.endsWith('.data')?UR_WASM+'.data':url});
+  es.callMain(['-l',config.espeak.voice,'--input',JSON.stringify(texts.map(text=>({text:text.trim()}))),'--espeak_data','/espeak-ng-data']);
+  if(results.length!==texts.length)throw Error('Urdu phonemization incomplete: '+error);return results;
+ }
+ return {async synth(text){
+  const pieces=StudioUrduPhones.segments(text);let phonemeIDs,corrected=true;
+  if(!pieces.some(p=>p.ipa)){phonemeIDs=(await phonemizeBatch([text]))[0].phoneme_ids}
+  else try{
+   const raw=await phonemizeBatch(pieces.filter(p=>p.plain&&/[\p{L}\p{N}]/u.test(p.plain)).map(p=>p.plain));
+   const explicit=StudioUrduPhones.compose(pieces,raw.map(p=>p.phonemes));phonemeIDs=StudioUrduPhones.ids(explicit,config.phoneme_id_map);
+  }catch(e){corrected=false;self.postMessage({type:'engine-note',message:'Pronunciation fallback: '+String(e?.message||e)});phonemeIDs=(await phonemizeBatch([text]))[0].phoneme_ids}
+  const feeds={input:new ort.Tensor('int64',BigInt64Array.from(phonemeIDs,BigInt),[1,phonemeIDs.length]),input_lengths:new ort.Tensor('int64',BigInt64Array.of(BigInt(phonemeIDs.length)),[1]),scales:new ort.Tensor('float32',Float32Array.of(config.inference.noise_scale,config.inference.length_scale,config.inference.noise_w),[3])};
+  if(Object.keys(config.speaker_id_map||{}).length)feeds.sid=new ort.Tensor('int64',BigInt64Array.of(0n),[1]);
+  const result=await session.run(feeds),pcm=result.output?.data;if(!(pcm instanceof Float32Array)||!pcm.length)throw Error('Empty Urdu neural audio');
+  return {audio:pcm,sampling_rate:config.audio.sample_rate,corrected};
+ }};
+}
+
 const piperSessions=new Map();
 async function loadPiper(id){
  if(piperSessions.has(id))return piperSessions.get(id);
@@ -107,11 +136,11 @@ async function loadPiper(id){
   pathMap:ur?piperPaths:englishPiperPaths,cacheFolder:ur?'piper-v17-urdu':'piper-v20-english',
   progress:p=>{if(p.total)self.postMessage({type:'model-progress',lang:ur?'ur':'en',percent:Math.round(p.loaded/p.total*100)})}
  },msg=>self.postMessage({type:'engine-note',message:String(msg)}));
- const session=await tts.TtsSession.create({voiceId:id,fileReader:reader,logger:msg=>self.postMessage({type:'engine-note',message:String(msg)})});
+ let session;if(ur){try{session=await correctedPiperSession(reader,id)}catch(e){self.postMessage({type:'engine-note',message:'Explicit Urdu phonemes unavailable: '+String(e?.message||e)})}}const original=()=>tts.TtsSession.create({voiceId:id,fileReader:reader,logger:msg=>self.postMessage({type:'engine-note',message:String(msg)})});if(!session)session=await original();else session.fallback=original;
  piperSessions.set(id,session);return session;
 }
 async function synthPiper(text,id){
- const blob=await (await loadPiper(id)).predict(text);
+ let session=await loadPiper(id);if(session.synth){try{return await session.synth(text)}catch(e){self.postMessage({type:'engine-note',message:'Urdu neural fallback: '+String(e?.message||e)});session=await session.fallback();piperSessions.set(id,session)}}const blob=await session.predict(text);
  const view=new DataView(await blob.arrayBuffer());
  if(view.byteLength<44||view.getUint32(0)!==0x52494646||view.getUint32(8)!==0x57415645)throw Error('Invalid Piper WAV');
  let rate=0,channels=0,bits=0,format=0,start=0,size=0;
@@ -125,7 +154,7 @@ async function synthPiper(text,id){
  if(!start||!size||!rate||channels!==1||bits!==16||format!==1)throw Error('Unsupported Piper WAV format');
  const audio=new Float32Array(Math.floor(size/2));
  for(let i=0;i<audio.length;i++)audio[i]=view.getInt16(start+i*2,true)/32768;
- return {audio,sampling_rate:rate};
+ return {audio,sampling_rate:rate,corrected:!Object.prototype.hasOwnProperty.call(piperPaths,id)};
 }
 async function loadEnglish(){
  if(english)return english;
@@ -147,7 +176,7 @@ self.onmessage=async({data})=>{
  for(let i=0;i<parts.length;i++){
   if(stream){while(credits<=0)await new Promise(r=>release=r);credits--}
   const {lang,text}=parts[i];if(!['ur','en'].includes(lang))throw Error('Unsupported language');
-  const key=JSON.stringify([lang,lang==='ur'?urduVoice:englishVoice,text,Number(speed)||1,!!parts[i].joined,parts[i].completed===parts[i].paragraph]);
+  const hasOverride=lang==='ur'&&StudioUrduPhones.segments(text).some(p=>p.ipa);const key=JSON.stringify([lang,lang==='ur'?urduVoice:englishVoice,text,Number(speed)||1,!!parts[i].joined,parts[i].completed===parts[i].paragraph,...(hasOverride?['ipa24']:[])]);
   const hit=await cachedAudio(key);if(hit){const {audio,silence,seconds,cues}=hit;totalBytes+=audio.byteLength+silence.byteLength;if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms:0,seconds,cues,lang,cached:true},[audio,silence]);continue}
   if(!loaded.has(lang)){const t=performance.now();self.postMessage({type:'loading',lang});if(lang==='ur'){if(neural)await loadPiper(urduVoice);else await loadNano()}else await loadPiper(englishVoice);loaded.add(lang);self.postMessage({type:'model-ready',lang,ms:performance.now()-t})}
   self.postMessage({type:'part',index:i,total:parts.length,lang});const started=performance.now();
@@ -155,7 +184,7 @@ self.onmessage=async({data})=>{
   const audio=StudioWav.pcm(out.audio,out.sampling_rate,speed);
   const seconds=audio.byteLength/(2*StudioWav.rate),rawSeconds=out.audio.length/out.sampling_rate;const cues=out.cues?.map(q=>({...q,at:q.at*seconds/Math.max(.001,rawSeconds)}))||cuesFor(weightsFor(text),seconds);const endedParagraph=parts[i].completed===parts[i].paragraph;const gap=parts[i].joined?.035:neural&&lang==='ur'?(endedParagraph?.36:/[؟!?]$/.test(text)?.25:.17):lang==='en'?(endedParagraph?.26:.12):.035;const silence=new ArrayBuffer(Math.round(StudioWav.rate*gap/Math.max(.65,Math.min(1.5,speed||1)))*2);totalBytes+=audio.byteLength+silence.byteLength;
   if(!stream&&totalBytes>StudioWav.maxBytes)throw Error('Audio exceeds size limit; split report.');
-  const ms=performance.now()-started;await storeAudio(key,{audio,silence,seconds,cues});self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms,seconds,cues,lang},[audio,silence]);
+  const ms=performance.now()-started;if(!hasOverride||out.corrected!==false)await storeAudio(key,{audio,silence,seconds,cues});self.postMessage({type:'audio',audio,silence,index:i+1,total:parts.length,ms,seconds,cues,lang},[audio,silence]);
  }
  self.postMessage({type:'done',totalBytes});
  }catch(e){self.postMessage({type:'error',reason:String(e?.message||e).slice(0,220)})}
