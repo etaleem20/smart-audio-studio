@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#12223f"><title>Smart Learning Studio</title>
+<style>
+*{box-sizing:border-box} :root{--navy:#12223f;--ink:#16263b;--muted:#526378;--line:#dbe3eb;--bg:#f2f5f8;--panel:#fff;--blue:#2258a8;--green:#176b52}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Naskh Arabic","Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.85}
+header{background:var(--navy);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font:700 clamp(20px,4vw,30px)/1.4 system-ui,sans-serif;margin:0;direction:ltr;display:inline-block}header a{border:1px solid #7892b0;color:white;text-decoration:none;padding:8px 13px;border-radius:8px}
+main{max-width:1120px;margin:auto;padding:20px 16px 40px}h2,h3{margin:0 0 12px;line-height:1.55}p{margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin:0 0 16px}
+.top{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-bottom:16px}.stat{padding:13px 16px;border:1px solid var(--line);background:white;border-radius:10px}.stat b{display:block;font:700 26px/1.3 system-ui;direction:ltr;text-align:right}.muted,small{color:var(--muted)}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,.btn,select,input,textarea{font:inherit}button,.btn{border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);cursor:pointer;padding:7px 12px;text-decoration:none;display:inline-block}button.primary,.btn.primary{background:var(--blue);color:white;border-color:var(--blue)}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #f1bb45;outline-offset:2px}button:disabled{opacity:.55;cursor:not-allowed}
+input,select,textarea{border:1px solid #bdcad8;border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0}input[type=search]{flex:1;min-width:180px}textarea{width:100%;min-height:155px;resize:vertical}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:15px}nav button[aria-selected=true]{background:var(--navy);color:white;border-color:var(--navy)}
+[hidden]{display:none!important}.lesson-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}.pill{background:#e9f1fb;color:#234f8c;border-radius:7px;padding:4px 10px;font-size:14px}
+.progress{height:9px;background:#e1e9f1;border-radius:8px;overflow:hidden;margin:10px 0 15px}.progress span{display:block;background:var(--green);height:100%;width:0}
+.lesson-body{border-right:3px solid #c5a15d;padding-right:14px;margin:13px 0;white-space:pre-line}
+.items{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.item{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0;overflow-wrap:anywhere}.item h3{font-size:16px;margin-bottom:4px}.item .url{font:13px/1.5 system-ui;direction:ltr;color:var(--muted);word-break:break-all;text-align:left}.item select{padding:4px 6px;font-size:14px;max-width:100%}.item .row{margin-top:8px}.item a{font-size:14px}
+#status{min-height:26px;margin:8px 0;color:var(--green)}#status.error{color:#a12525}.report-entry{padding:10px 0;border-bottom:1px solid var(--line)}footer{color:var(--muted);font-size:14px;text-align:center}
+@media(max-width:650px){header{padding:12px 14px}.top{grid-template-columns:1fr 1fr}.items{grid-template-columns:1fr}.card{padding:13px}main{padding:13px 10px}.row{align-items:stretch}button,.btn{min-height:44px}}
+</style></head>
+<body>
+<header><h1>Smart Learning Studio</h1><a href="./index.html">آڈیو اسٹوڈیو</a></header>
+<main>
+<p class="muted">اپنے بک مارکس سے سیکھیں، روزانہ ایک موضوع مکمل کریں اور منتخب عبارت آڈیو اسٹوڈیو میں سنیں۔ تمام ذاتی ریکارڈ اسی براؤزر میں رہتا ہے۔</p>
+<div class="top" aria-label="تعلیمی پیش رفت">
+<div class="stat"><b id="rawCount">0</b><span>درآمد شدہ لنکس</span></div>
+<div class="stat"><b id="uniqueCount">0</b><span>منفرد مقامات</span></div>
+<div class="stat"><b id="dupCount">0</b><span>نقل شدہ اندراجات</span></div>
+<div class="stat"><b id="doneCount">0 / 12</b><span>مکمل اسباق</span></div>
+</div>
+<nav aria-label="حصے"><button data-tab="lesson" aria-selected="true">آج کا سبق</button><button data-tab="library" aria-selected="false">علمی لائبریری</button><button data-tab="reports" aria-selected="false">روزانہ رپورٹس</button></nav>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="lesson" class="card">
+<div class="lesson-head"><h2>ابتدائی مالیاتی نصاب</h2><span class="pill" id="lessonNo"></span></div>
+<div class="progress" role="progressbar" aria-label="مکمل اسباق" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"><span id="progressFill"></span></div>
+<div class="row"><label for="lessonSelect">سبق منتخب کریں</label><select id="lessonSelect"></select></div>
+<h3 id="lessonTitle" style="margin-top:18px"></h3>
+<div id="lessonBody" class="lesson-body"></div><p id="lessonPractice"></p>
+<div class="row"><a id="lessonSource" class="btn" target="_blank" rel="noopener noreferrer">اصل تعلیمی ذریعہ</a><button id="audioLesson">آڈیو اسٹوڈیو میں سنیں</button><button id="completeLesson" class="primary">سبق مکمل کریں</button></div>
+<p class="muted" style="margin-top:10px;font-size:14px">یہ 12 تعارفی اسباق ہیں، اصل ویب سائٹ کا مکمل نصاب نہیں۔ مارکیٹ کے اعداد اور پیش گوئیاں الگ تصدیق چاہتی ہیں۔</p>
+</section>
+<section id="library" class="card" hidden>
+<h2>علمی لائبریری</h2>
+<div class="row"><label class="btn primary" for="bookmarkFile">بک مارکس HTML درآمد کریں</label><input id="bookmarkFile" type="file" accept=".html,.htm,text/html" hidden><button id="backup">مکمل مقامی بیک اپ</button><label class="btn" for="restoreFile">بیک اپ بحال کریں</label><input id="restoreFile" type="file" accept=".json,application/json" hidden><button id="resetLibrary">صرف لائبریری صاف کریں</button></div>
+<p class="muted" style="font-size:14px;margin-top:8px">درآمد پر نقل شدہ URLs یکجا ہوتے ہیں۔ اصل فائل اور اصل فولڈرز محفوظ رہتے ہیں۔ درجہ بندی ابتدائی ہے؛ آپ کسی لنک کی کیٹیگری بدل سکتے ہیں۔ لاگ اِن اور ذاتی لنکس مطالعے سے الگ رکھے جاتے ہیں۔</p>
+<div class="row"><input id="search" type="search" placeholder="عنوان، فولڈر یا ویب سائٹ تلاش کریں" aria-label="لنکس تلاش کریں"><select id="category" aria-label="موضوع"></select><select id="stateFilter" aria-label="مطالعے کی حالت"><option value="all">تمام حالتیں</option><option value="new">باقی</option><option value="done">مطالعہ مکمل</option><option value="archive">آرکائیو</option></select></div>
+<p id="resultCount" class="muted"></p><div id="items" class="items"></div><div class="row"><button id="prevPage">پچھلا صفحہ</button><span id="pageLabel"></span><button id="nextPage">اگلا صفحہ</button></div>
+</section>
+<section id="reports" class="card" hidden>
+<h2>روزانہ رپورٹس</h2><p class="muted">میٹا اے آئی یا واٹس ایپ سے موصول شدہ رپورٹ یہاں پیسٹ کریں۔ یہ ماڈیول خود خبر یا رپورٹ تیار نہیں کرتا۔</p>
+<label for="reportTitle">عنوان</label><input id="reportTitle" style="display:block;width:100%;margin-bottom:10px" placeholder="مثلاً شام کی مالیاتی رپورٹ">
+<label for="reportText">رپورٹ کا متن</label><textarea id="reportText" placeholder="REPORT_START سے REPORT_END تک عبارت پیسٹ کریں"></textarea>
+<div class="row"><button id="saveReport" class="primary">رپورٹ محفوظ کریں</button><button id="audioReport">آڈیو اسٹوڈیو میں سنیں</button></div>
+<h3 style="margin-top:18px">محفوظ رپورٹس</h3><div id="reportList"></div>
+</section>
+<footer>Smart Learning Studio · v1.0 · درآمدی فائل اور مطالعاتی ریکارڈ سرور پر اپ لوڈ نہیں ہوتے۔</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),KEY='studio.learning.v1',TRANSFER='studio.learning.transfer.v1';
+const categories={
+ finance:'مالیاتی مارکیٹس',crypto:'کرپٹو اور آن چین تحقیق',programming:'پروگرامنگ اور ویب',blockchain:'بلاک چین ڈیولپمنٹ',ai:'مصنوعی ذہانت اور عمومی علم',personal:'ذاتی، لاگ اِن اور ایکسچینج',review:'مزید جانچ درکار'
+};
+const lessons=[
+['پیسہ، اعتماد اور قدر','پیسہ اس وقت مفید ہوتا ہے جب اسے ادائیگی، قدر کے اظہار اور تبادلے کے لیے لوگ قبول کریں۔ کسی اثاثے کی قیمت اور اس کا قابل اعتماد ہونا الگ سوالات ہیں۔ بلاک چین اعتماد کو ختم نہیں کرتا؛ اعتماد کا کچھ حصہ قواعد، سافٹ ویئر اور نیٹ ورک کی طرف منتقل کرتا ہے۔','مال، کرنسی اور کرپٹو ٹوکن کے درمیان ایک فرق اپنے الفاظ میں لکھیں۔','https://www.bitpanda.com/academy/en/lessons/the-beginnings-of-money-and-the-importance-of-trust'],
+['قیمت، سپلائی اور مارکیٹ کیپ','مارکیٹ کیپ قیمت اور گردش میں موجود سپلائی کی ضرب ہے۔ ایک ڈالر کا ٹوکن اگر ایک ارب کی سپلائی رکھتا ہو تو اس کی کیپ ایک ارب ڈالر بنتی ہے؛ سو ڈالر کے ٹوکن کی دس لاکھ سپلائی ہو تو کیپ سو ملین ہے۔ مارکیٹ کیپ کو حقیقی جمع شدہ نقد رقم نہ سمجھیں۔','CoinMarketCap پر BTC، ETH اور SOL کی قیمت، سپلائی اور مارکیٹ کیپ دیکھ کر موازنہ کریں۔','https://coinmarketcap.com/'],
+['فاریکس جوڑے اور اسنیپ شاٹ','EUR/USD میں پہلی کرنسی بنیادی اور دوسری قیمت بتانے والی کرنسی ہے۔ مقررہ وقت کا نرخ پورے سیشن کا اوپن یا کلوز نہیں ہوتا۔ ہمیشہ جوڑا، ذریعہ اور وقت لکھیں۔','BabyPips کے تعلیمی حصے سے کرنسی جوڑے کا بنیادی سبق پڑھیں۔','https://www.babypips.com/learn'],
+['پاکستان اسٹاک ایکسچینج','انڈیکس کئی حصص کی مجموعی کارکردگی دکھاتا ہے، کسی ایک کمپنی کی قیمت نہیں۔ کسی انڈیکس کی تبدیلی اور انفرادی کمپنی کے نتائج الگ چیزیں ہیں۔ مارکیٹ بند ہو تو آخری بند کا وقت واضح کریں۔','PSX ڈیٹا پورٹل میں KSE-100 اور ایک کمپنی کا آخری دستیاب نرخ الگ نوٹ کریں۔','https://dps.psx.com.pk/'],
+['مارکیٹ میں حجم اور لیکویڈیٹی','حجم ایک مدت میں ہونے والے لین دین کو ظاہر کرتا ہے، جبکہ لیکویڈیٹی قیمت کو کم متاثر کرتے ہوئے خرید و فروخت کی سہولت سے متعلق ہے۔ زیادہ حجم لازماً زیادہ لیکویڈیٹی نہیں۔ مختلف ذرائع میں حجم کی تعریف مختلف ہو سکتی ہے۔','CoinGecko پر دو بڑے کوائنز کے حجم اور مارکیٹ کیپ دیکھیں۔','https://www.coingecko.com/'],
+['آن چین ڈیٹا اور Glassnode','آن چین میٹرکس بلاک چین کی قابل مشاہدہ سرگرمی سے بنتے ہیں۔ مثلاً فعال پتے اور لین دین کی تعداد الگ پیمائشیں ہیں۔ ایک پتے کو لازماً ایک انسان نہ سمجھیں؛ بعض اداروں کے کئی پتے ہوتے ہیں۔','Glassnode کی دستاویزات میں ایک میٹرک کی تعریف، اکائی اور تعلیمی حد تلاش کریں۔','https://docs.glassnode.com/'],
+['اوپن انٹرسٹ اور فنڈنگ ریٹ','اوپن انٹرسٹ کھلے ڈیریویٹو معاہدوں کی پیمائش ہے۔ فنڈنگ ریٹ پرپیچوئل کنٹریکٹس میں فریقین کے درمیان ادائیگی کا طریقہ ہے۔ کوئی ایک میٹرک قیمت کی آئندہ سمت ثابت نہیں کرتا، اور ڈیٹا ایکسچینج کے لحاظ سے مختلف ہوتا ہے۔','CoinGlass پر BTC کے اوپن انٹرسٹ اور فنڈنگ کے نام، اکائی اور وقت دیکھیں۔','https://www.coinglass.com/currencies/BTC'],
+['Arkham: والٹ اور ٹرانزیکشن','بلاک چین ایکسپلورر یا تجزیاتی پلیٹ فارم پر پتے، بیلنس اور ٹرانزیکشن دکھائی دے سکتی ہیں۔ Arkham کی شناختی لیبلنگ کو ایک تجزیاتی نسبت سمجھیں، قطعی ملکیت کا ثبوت نہیں۔ ایکسچینج میں منتقلی بھی خود سے فروخت ثابت نہیں کرتی۔','Arkham کے اعلانات میں ایک سہولت منتخب کریں اور دیکھیں اس کا مقصد کیا ہے۔','https://www.arkhamintelligence.com/announcements'],
+['DeFi اور TVL','ڈی فائی پروٹوکول کے TVL میں عموماً جمع شدہ اثاثوں کی قدر دکھائی جاتی ہے۔ قیمت بدلنے سے TVL بدل سکتا ہے، چاہے ٹوکن کی تعداد نہ بدلے۔ فیس اور آمدنی کو الگ سمجھیں؛ تعریف ہر ڈیٹا فراہم کنندہ پر دیکھیں۔','DeFiLlama میں ایک پروٹوکول کا TVL اور اس کا وقت نوٹ کریں؛ اسے منافع نہ کہیں۔','https://defillama.com/'],
+['ٹوکن ان لاک اور فنڈنگ','ٹوکن ان لاک کا مطلب پہلے محدود ٹوکنز کی دستیابی سے تعلق ہے؛ اس سے یقینی فروخت ثابت نہیں ہوتی۔ منصوبے کی فنڈنگ، گردش میں سپلائی اور کل سپلائی الگ حقائق ہیں۔ اعلان اور اصل دستاویزات کا فرق اہم ہے۔','CryptoRank میں کسی منصوبے کی فنڈنگ اور سپلائی کی معلومات جدا نوٹ کریں۔','https://cryptorank.io/'],
+['واقعات اور خبر کی تصدیق','متوقع اپ گریڈ، اجلاس یا اعلان کا اندراج ایک کیلنڈر میں ہو سکتا ہے۔ تاریخ تبدیل بھی ہو سکتی ہے۔ اصل منصوبے یا ادارے کے اعلان کا لنک، تاریخ اور حیثیت دیکھ کر ہی اسے تصدیق شدہ کہیں۔','CoinMarketCal سے ایک واقعے کا عنوان دیکھیں؛ اصل اعلان سے ملانے کی کوشش کریں۔','https://coinmarketcal.com/en/'],
+['تاریخی ماڈل اور Stock-to-Flow','Stock-to-Flow موجودہ ذخیرے اور نئی پیداوار کے تناسب کا تصور ہے۔ بٹ کوائن کی قیمت کے تاریخی ماڈل کو مارکیٹ کی یقینی پیش گوئی نہ سمجھیں؛ ماضی کا مطابقت رکھنے والا چارٹ مستقبل کی ضمانت نہیں۔','Bitcoin Magazine Pro کے چارٹ میں ماڈل اور حقیقی قیمت کے درمیان فرق دیکھیں۔','https://www.bitcoinmagazinepro.com/charts/stock-to-flow-model/']
+];
+function blank(){return {raw:[],items:[],done:[],reports:[],current:0}}
+let db=blank();try{let v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&Array.isArray(v.raw)&&Array.isArray(v.items)&&Array.isArray(v.done)&&Array.isArray(v.reports))db=v}catch{}
+function announce(t,error=false){$('status').textContent=t;$('status').classList.toggle('error',error)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{announce('براؤزر میں محفوظ نہیں ہو سکا؛ بیک اپ ضرور ڈاؤن لوڈ کریں۔',true);return false}}
+function allowed(s){try{const u=new URL(s);return u.protocol==='https:'||u.protocol==='http:'}catch{return false}}
+function key(s){try{const u=new URL(s),h=u.hostname.toLowerCase().replace(/^www\./,''),p=u.pathname.replace(/\/+$/,'')||'/',q=u.searchParams;
+ if(h==='youtu.be')return 'youtube.com/watch?v='+p.slice(1);
+ if(h==='youtube.com'||h==='m.youtube.com'){
+ if(p==='/watch'&&q.get('v'))return 'youtube.com/watch?v='+q.get('v');if(p==='/playlist'&&q.get('list'))return 'youtube.com/playlist?list='+q.get('list');
+ const m=p.match(/^(\/(?:@[^/]+|(?:channel|c|user)\/[^/]+))(?:\/.*)?$/);if(m)return 'youtube.com'+(m[1].startsWith('/@')?m[1].toLowerCase():m[1])}
+ for(const k of [...q.keys()])if(/^utm_/i.test(k)||/^(fbclid|gclid|msclkid)$/i.test(k))q.delete(k);
+ return u.protocol+'//'+h+p+(q.toString()?'?'+q.toString():'')+u.hash
+ }catch{return s}}
+function classify(x){let h='',p='';try{const u=new URL(x.url);h=u.hostname.toLowerCase().replace(/^www\./,'');p=u.pathname.toLowerCase()}catch{return 'personal'}
+ const t=(x.title+' '+x.folder).toLowerCase();
+ if(/(^|\.)(mail\.google\.com|accounts\.google\.com|account\.apple\.com|remotedesktop\.google\.com|customerportal\.sagardens\.net|dashboard\.galaxyfirms\.com)$/.test(h)||/\b(log ?in|sign in|account security|customer portal|spot - wallet|inbox)\b/.test(t)||/claude\.ai|gemini\.google\.com|canva\.com|drive\.google\.com/.test(h))return 'personal';
+ if(/exchange/.test(x.folder.toLowerCase())&&!/babypips|5ire\.org/.test(h)&&!/blockchain meets/.test(t))return 'personal';
+ if(/solidity|blockchain developer|blockchain full course|dapp university|code eater|proof of stake|proof-of-stake|remix\.ethereum/.test(t+' '+h)||/learn coding[/ ]+blockchain/i.test(x.folder))return 'blockchain';
+ if(/claude|gemini|artificial intelligence|modern ai|machine learning|stanford|harvard|netacad|accountent|business basics|technology movement|book|kitaab/.test(t)&&!/crypto|cryptocurrency|bitcoin/.test(t))return 'ai';
+ if(/learn coding|javascript|html|programming|programing|github|freecodecamp|w3schools|wp academy|traversy|codewithharry|replit|apna college|npm/.test(t+' '+h))return 'programming';
+ if(/stock market|stock exchange|psx|sarmaaya|mufap|investopedia|babypips|forex|fedwatch|federalreserve|fxstreet|cnbc|bloomberg|yahoo finance|financialjuice|farside|cboe|investinglive|investing\.com|sosovalue|usdebtclock/.test(t+' '+h))return 'finance';
+ if(/crypto|bitcoin|ethereum|glassnode|arkham|defillama|coingecko|coinmarket|coinglass|santiment|lunarcrush|blockworks|cointelegraph|theblock|bscscan|coinbureau|mango research|investanswers|altcoin|binance|token|blockchain|web3|airdrops|dexscreener|bitpanda/.test(t+' '+h))return 'crypto';
+ if(/youtube\.com|youtu\.be/.test(h)&&/university|business|science|learning|technology/.test(t))return 'ai';
+ return 'review'
+}
+function decodeHtml(s){return s.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,(m,k)=>{if(k[0]==='#'){const n=k[1].toLowerCase()==='x'?parseInt(k.slice(2),16):parseInt(k.slice(1),10);try{return String.fromCodePoint(n)}catch{return m}}return ({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '})[k.toLowerCase()]||m})}
+function parseHtml(text){
+ // Netscape bookmark exports use H3 folders and nested DL lists. Parse only data tags; no imported markup is executed.
+ const token=/<(a|h3)\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/\1\s*>|<(\/?)dl\b[^>]*>/gi;
+ const arr=[],stack=[];let pending='',m;
+ function attr(attrs,name){const re=new RegExp('(?:^|\\s)'+name+'\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))','i');const a=attrs.match(re);return a?decodeHtml(a[1]??a[2]??a[3]??''):''}
+ while((m=token.exec(text))!==null){
+  if(m[1]){const title=decodeHtml(m[3].replace(/<[^>]*>/g,'')).trim();if(m[1].toLowerCase()==='h3'){pending=title;continue}
+   const url=attr(m[2],'href');if(url)arr.push({title:title||'بے عنوان لنک',url,folder:stack.filter(Boolean).join(' / '),date:attr(m[2],'add_date')})
+  }else if(m[4]==='/'){stack.pop()}else{stack.push(pending);pending=''}
+ }return arr
+}
+function mergeRaw(raw,old=[]){
+ const previous=new Map(old.map(x=>[x.key,x])),map=new Map();
+ for(const x of raw){const k=key(x.url),existing=map.get(k);if(existing){existing.count++;if(x.folder&&!existing.folders.includes(x.folder))existing.folders.push(x.folder);continue}
+ const prior=previous.get(k);map.set(k,{key:k,title:x.title,url:x.url,folders:x.folder?[x.folder]:[],count:1,category:prior?.category||classify(x),state:prior?.state||'new'})
+ }return [...map.values()]
+}
+function renderStats(){$('rawCount').textContent=db.raw.length;$('uniqueCount').textContent=db.items.length;$('dupCount').textContent=db.raw.length-db.items.length;$('doneCount').textContent=db.done.length+' / '+lessons.length}
+function selectTab(id){for(const s of ['lesson','library','reports']){$(s).hidden=s!==id;document.querySelector('[data-tab="'+s+'"]').setAttribute('aria-selected',String(s===id))}if(id==='library')renderItems();if(id==='reports')renderReports()}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>selectTab(b.dataset.tab));
+function renderLesson(){const i=Math.max(0,Math.min(lessons.length-1,Number(db.current)||0));db.current=i;const [t,b,p,u]=lessons[i];$('lessonNo').textContent='سبق '+(i+1)+' / '+lessons.length;$('lessonSelect').value=i;$('lessonTitle').textContent=t;$('lessonBody').textContent=b;$('lessonPractice').textContent='عملی مشق: '+p;$('lessonSource').href=u;$('completeLesson').textContent=db.done.includes(i)?'مکمل ہو چکا — اگلا سبق':'سبق مکمل کریں';$('progressFill').style.width=(db.done.length/lessons.length*100)+'%';document.querySelector('.progress').setAttribute('aria-valuenow',db.done.length);renderStats()}
+lessons.forEach((l,i)=>$('lessonSelect').add(new Option((i+1)+'۔ '+l[0],i)));
+$('lessonSelect').onchange=()=>{db.current=Number($('lessonSelect').value);save();renderLesson()};
+$('completeLesson').onclick=()=>{const i=db.current;if(!db.done.includes(i))db.done.push(i);const next=lessons.findIndex((_,j)=>!db.done.includes(j));if(next>=0)db.current=next;const ok=save();renderLesson();if(ok)announce(next<0?'مبارک ہو! ابتدائی نصاب مکمل ہو گیا۔':'سبق محفوظ ہو گیا؛ اگلا سبق تیار ہے۔')};
+function audio(text){if(!text.trim()){announce('سننے کے لیے متن درج کریں۔',true);return}try{localStorage.setItem(TRANSFER,text);location.href='./index.html?learning=1'}catch{announce('منتقلی ممکن نہیں؛ عبارت کاپی کرکے آڈیو اسٹوڈیو کھولیں۔',true)}}
+$('audioLesson').onclick=()=>{const [t,b,p]=lessons[db.current];audio('سبق '+(db.current+1)+'۔ '+t+'\n\n'+b+'\n\nعملی مشق: '+p)};
+let page=1;const SIZE=24;
+$('category').add(new Option('تمام موضوعات','all'));for(const [k,v] of Object.entries(categories))$('category').add(new Option(v,k));
+function el(tag,text,cls){const a=document.createElement(tag);if(text!==undefined)a.textContent=text;if(cls)a.className=cls;return a}
+function renderItems(){const q=$('search').value.toLowerCase().trim(),c=$('category').value,s=$('stateFilter').value,rows=db.items.filter(x=>(c==='all'||c===x.category)&&(s==='all'||s===x.state)&&(!q||(x.title+' '+x.url+' '+x.folders.join(' ')).toLowerCase().includes(q)));const max=Math.max(1,Math.ceil(rows.length/SIZE));page=Math.min(max,Math.max(1,page));$('resultCount').textContent=rows.length+' منفرد نتائج';$('pageLabel').textContent=page+' / '+max;$('prevPage').disabled=page===1;$('nextPage').disabled=page===max;const host=$('items');host.replaceChildren();
+ if(!rows.length){host.append(el('p',db.items.length?'کوئی متعلقہ لنک نہیں ملا۔':'اپنے کروم کی بک مارک HTML فائل یہاں درآمد کریں۔','muted'));return}
+ for(const x of rows.slice((page-1)*SIZE,page*SIZE)){const item=el('article',undefined,'item');item.append(el('h3',x.title));let domain='غیر ویب لنک';try{domain=new URL(x.url).hostname}catch{}item.append(el('div',domain,'url'));item.append(el('small',(x.folders.join(' | ')||'بغیر فولڈر')+' · '+x.count+' اندراج'));
+ const r=el('div',undefined,'row'),select=el('select');select.setAttribute('aria-label','موضوع: '+x.title);for(const [k,v] of Object.entries(categories))select.add(new Option(v,k));select.value=x.category;select.onchange=()=>{x.category=select.value;save();renderItems()};
+ const st=el('select');st.setAttribute('aria-label','حالت: '+x.title);for(const [k,v] of [['new','باقی'],['done','مطالعہ مکمل'],['archive','آرکائیو']])st.add(new Option(v,k));st.value=x.state;st.onchange=()=>{x.state=st.value;save();renderItems()};r.append(select,st);
+ if(allowed(x.url)){const a=el('a','اصل لنک','btn');a.href=x.url;a.target='_blank';a.rel='noopener noreferrer';r.append(a)}item.append(r);host.append(item)}
+}
+for(const id of ['search','category','stateFilter'])$(id).addEventListener(id==='search'?'input':'change',()=>{page=1;renderItems()});
+$('prevPage').onclick=()=>{page--;renderItems()};$('nextPage').onclick=()=>{page++;renderItems()};
+$('bookmarkFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const raw=parseHtml(await f.text());if(!raw.length)throw Error();if(db.raw.length&&!confirm('موجودہ بک مارک لائبریری کو اس فائل سے بدلیں؟ اسباق اور رپورٹس محفوظ رہیں گی۔'))return;db.items=mergeRaw(raw,db.items);db.raw=raw;const ok=save();page=1;renderStats();renderItems();if(ok)announce(raw.length+' لنکس درآمد ہوئے؛ '+db.items.length+' منفرد مقامات۔')}catch{announce('درست بک مارک HTML فائل منتخب کریں۔',true)}finally{e.target.value=''}};
+$('resetLibrary').onclick=()=>{if(confirm('صرف مقامی بک مارک لائبریری صاف کریں؟ اصل HTML فائل، اسباق اور رپورٹس نہیں بدلیں گے۔')){db.raw=[];db.items=[];save();renderStats();renderItems()}};
+$('backup').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=el('a');a.href=u;a.download='smart-learning-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('restoreFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const v=JSON.parse(await f.text());if(!Array.isArray(v.raw)||!Array.isArray(v.items)||!Array.isArray(v.done)||!Array.isArray(v.reports)||!v.raw.every(x=>x&&typeof x.url==='string'&&typeof x.title==='string'&&typeof x.folder==='string'))throw Error();
+ if(!confirm('موجودہ مقامی لرننگ ریکارڈ کو بیک اپ سے بدلیں؟'))return;
+ const cleaned=v.items.filter(x=>x&&typeof x.key==='string'&&Object.hasOwn(categories,x.category)&&['new','done','archive'].includes(x.state));db={raw:v.raw,items:mergeRaw(v.raw,cleaned),done:[...new Set(v.done.filter(x=>Number.isInteger(x)&&x>=0&&x<lessons.length))],reports:v.reports.filter(x=>x&&typeof x.text==='string'&&typeof x.title==='string'&&typeof x.date==='string'),current:Math.max(0,Math.min(lessons.length-1,Math.floor(Number(v.current)||0)))};const ok=save();renderStats();renderLesson();renderItems();renderReports();if(ok)announce('بیک اپ بحال ہو گیا۔')}catch{announce('درست JSON بیک اپ منتخب کریں۔',true)}finally{e.target.value=''}};
+function renderReports(){const host=$('reportList');host.replaceChildren();if(!db.reports.length){host.append(el('p','کوئی رپورٹ محفوظ نہیں۔','muted'));return}db.reports.forEach((r,i)=>{const row=el('div',undefined,'report-entry');row.append(el('strong',r.title),el('div',r.date,'muted'));const buttons=el('div',undefined,'row');const open=el('button','کھولیں');open.onclick=()=>{$('reportTitle').value=r.title;$('reportText').value=r.text;$('reportText').focus()};const listen=el('button','سنیں');listen.onclick=()=>audio(r.text);const del=el('button','حذف');del.onclick=()=>{if(confirm('یہ مقامی رپورٹ حذف کریں؟')){db.reports.splice(i,1);save();renderReports()}};buttons.append(open,listen,del);row.append(buttons);host.append(row)})}
+$('saveReport').onclick=()=>{const t=$('reportText').value.trim();if(!t){announce('رپورٹ کا متن خالی ہے۔',true);return}if(db.reports.some(x=>x.text===t)){announce('یہ رپورٹ پہلے سے محفوظ ہے۔');return}const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());db.reports.unshift({title:$('reportTitle').value.trim()||'روزانہ رپورٹ',text:t,date});const ok=save();renderReports();if(ok)announce('رپورٹ محفوظ ہو گئی۔')};
+$('audioReport').onclick=()=>audio($('reportText').value);
+renderLesson();renderItems();renderReports();
+</script>
+</body></html>
