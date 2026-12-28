@@ -16,6 +16,8 @@ function query(op,q){
     else throw Error('Use a channel ID, @handle, or legacy username');
   }else if(op==='playlists'){
     if(!channel.test(q.value||''))throw Error('Invalid channel ID');resource='playlists';p.set('part','snippet,contentDetails');p.set('channelId',q.value);p.set('maxResults','50');
+  }else if(op==='playlist'){
+    if(!playlist.test(q.value||''))throw Error('Invalid playlist ID');resource='playlists';p.set('part','snippet,contentDetails');p.set('id',q.value);
   }else if(op==='items'){
     if(!playlist.test(q.value||''))throw Error('Invalid playlist ID');resource='playlistItems';p.set('part','snippet,contentDetails');p.set('playlistId',q.value);p.set('maxResults','50');
   }else if(op==='videos'){

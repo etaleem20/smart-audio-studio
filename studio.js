@@ -60,10 +60,26 @@ function classify(x){const title=String(x.title||'').toLowerCase();const t=(x.ti
  return 'review';
 }
 function cleanItem(x){if(!x||typeof x.url!=='string'||!asURL(x.url)||omit(x))return null;const id=key(x.url);if(!id)return null;const title=String(x.title||asURL(x.url).hostname).slice(0,400);return {id,url:x.url,title,folder:String(x.folder||'').slice(0,500),kind:kind(id),category:categories.some(v=>v[0]===x.category)?x.category:classify({...x,title}),language:langs.some(v=>v[0]===x.language)?x.language:'unknown',status:['active','done','archived'].includes(x.status)?x.status:'active',beforeArchive:x.beforeArchive==='done'?'done':'active',extended:!!x.extended,review:['pending','reviewed','unavailable','excluded'].includes(x.review)?x.review:'pending',reviewedAt:typeof x.reviewedAt==='string'?x.reviewedAt.slice(0,40):'',sourceNotes:String(x.sourceNotes||'').slice(0,1500)}};
-function validateState(v){if(!v||v.schema!==1||!Array.isArray(v.items))return null;const seen=new Set,items=[];for(const x of v.items){const y=cleanItem(x);if(!y||seen.has(y.id))continue;seen.add(y.id);items.push(y)}const media=SLSMedia.validate(v.media);if(!v.media)for(const i of items)SLSMedia.importLink(media,i);return {schema:1,items,media,lastImport:v.lastImport&&typeof v.lastImport==='object'?{raw:Math.max(0,Number(v.lastImport.raw)||0),unique:Math.max(0,Number(v.lastImport.unique)||0),excluded:Math.max(0,Number(v.lastImport.excluded)||0),added:Math.max(0,Number(v.lastImport.added)||0)}:null}}
-let db=validateState(readJSON(KEY,blank()))||blank();
+function validateState(v){if(!v||v.schema!==1||!Array.isArray(v.items))return null;const seen=new Set,items=[];for(const x of v.items){const y=cleanItem(x);if(!y||seen.has(y.id))continue;seen.add(y.id);items.push(y)}const media=SLSMedia.validate(v.media);if(!v.media)for(const i of items)SLSMedia.importLink(media,i);return {schema:1,savedAt:Number(v.savedAt)||0,items,media,lastImport:v.lastImport&&typeof v.lastImport==='object'?{raw:Math.max(0,Number(v.lastImport.raw)||0),unique:Math.max(0,Number(v.lastImport.unique)||0),excluded:Math.max(0,Number(v.lastImport.excluded)||0),added:Math.max(0,Number(v.lastImport.added)||0)}:null}}
+let db=validateState(readJSON(KEY,blank()))||blank(),recordStore=null,pendingSave=Promise.resolve(true),localSaved=true;
+async function loadRecordStore(){
+ try{recordStore=await window.SLSRecordStore?.open();if(recordStore){const stored=validateState(JSON.parse(await recordStore.get()||'null'));if(stored&&(stored.savedAt||0)>(db.savedAt||0))db=stored;}}
+ catch{recordStore=null}
+ const expired=SLSMedia.expireMetadata(db.media);
+ if(expired)save();
+ document.querySelector('main').inert=false;renderAll();window.SLSMediaUI?.restore?.();return true
+}
 function announce(t,bad=false){$('notice').textContent=t;$('notice').classList.toggle('error',bad)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{announce('مقامی ریکارڈ محفوظ نہیں ہو سکا؛ بیک اپ ڈاؤن لوڈ کریں۔',true);return false}}
+function save(){
+ db.savedAt=Math.max(Date.now(),(db.savedAt||0)+1);let raw;try{raw=JSON.stringify(db)}catch{announce('ریکارڈ محفوظ نہیں ہو سکا۔',true);return false}
+ localSaved=false;try{localStorage.setItem(KEY,raw);localSaved=true}catch{}
+ const savedLocally=localSaved,store=recordStore;
+ if(store){pendingSave=pendingSave.catch(()=>false).then(()=>store.put(raw)).catch(()=>{if(!savedLocally)announce('مقامی ریکارڈ محفوظ نہیں ہو سکا؛ بیک اپ ڈاؤن لوڈ کریں۔',true);return savedLocally})}
+ else pendingSave=Promise.resolve(savedLocally);
+ if(!localSaved&&!recordStore){announce('مقامی ریکارڈ محفوظ نہیں ہو سکا؛ بیک اپ ڈاؤن لوڈ کریں۔',true);return false}return true
+}
+async function checkpoint(){if(!save())return false;return !!await pendingSave}
+
 function add(raw){let unique=new Map;for(const x of raw){const id=key(x.url);if(id&&!unique.has(id))unique.set(id,x)}const existing=new Set(db.items.map(x=>x.id));let excluded=0,added=0;for(const x of unique.values()){const y=cleanItem(x);if(!y){excluded++;continue}if(existing.has(y.id))continue;existing.add(y.id);db.items.push(y);SLSMedia.importLink(db.media,y);added++}db.lastImport={raw:raw.length,unique:unique.size,excluded,added};const ok=save();pages={library:1,listening:1,extended:1};renderAll();if(ok)announce('درآمد مکمل: '+added+' نئے لنکس محفوظ ہوئے۔ ذاتی یا الگ منصوبوں کے '+excluded+' منفرد لنکس شامل نہیں کیے گئے۔');}
 // The curated starter is optional: the private Site supplies it; the public source tree has no personal bookmark snapshot.
 function starterKey(url){const ref=SLSMedia.youtube(url);if(ref)return ref.kind+':'+(ref.kind==='channel'&&ref.type==='handle'?ref.id.toLowerCase():ref.id);const u=asURL(url);if(!u)return '';u.search='';u.hash='';return key(u.href)}
@@ -116,7 +132,9 @@ $('legacyImport').addEventListener('click',()=>{const old=readJSON(LEGACY,{});co
 for(const id of ['search','categoryFilter','stateFilter','reviewFilter'])$(id).addEventListener(id==='search'?'input':'change',()=>{pages.library=1;list()});;
 for(const [prev,next,which,fn] of [['prev','next','library',list],['eprev','enext','extended',extended]]){ $(prev).addEventListener('click',()=>{pages[which]--;fn()});$(next).addEventListener('click',()=>{pages[which]++;fn()});}
 $('backup').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='smart-learning-local-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-$('restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('فائل بہت بڑی ہے');const next=validateState(JSON.parse(await f.text()));if(!next)throw Error('غلط بیک اپ فارمیٹ');if(!confirm('موجودہ نئے آزمائشی ریکارڈ کی جگہ بیک اپ بحال کریں؟ سابقہ آڈیو اسٹوڈیو محفوظ رہے گا۔'))return;db=next;const ok=save();renderAll();if(ok)announce('بیک اپ بحال ہو گیا۔')}catch(err){announce('بحالی ناکام: '+err.message,true)}finally{e.target.value=''}});
-window.addEventListener('storage',e=>{if(e.key===LEGACY)home();if(e.key===KEY){db=validateState(readJSON(KEY,blank()))||blank();renderAll()}});
-window.SLSHost={get db(){return db},save,announce,navigate,renderAll,readJSON,categories,lessonTitles};
+$('restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>100*1024*1024)throw Error('فائل بہت بڑی ہے');const next=validateState(JSON.parse(await f.text()));if(!next)throw Error('غلط بیک اپ فارمیٹ');if(!confirm('موجودہ نئے آزمائشی ریکارڈ کی جگہ بیک اپ بحال کریں؟ سابقہ آڈیو اسٹوڈیو محفوظ رہے گا۔'))return;db=next;const ok=save();renderAll();if(ok)announce('بیک اپ بحال ہو گیا۔')}catch(err){announce('بحالی ناکام: '+err.message,true)}finally{e.target.value=''}});
+window.addEventListener('storage',e=>{if(e.key===LEGACY)home();if(e.key===KEY){const next=validateState(readJSON(KEY,blank()));if(next&&(next.savedAt||0)>(db.savedAt||0)){db=next;renderAll()}}});
+window.SLSHost={get db(){return db},save,checkpoint,announce,navigate,renderAll,readJSON,categories,lessonTitles};
 navigate(['home','academy','library','listening','extended','settings','lesson'].includes(location.hash.slice(1))?location.hash.slice(1):'home');
+
+document.querySelector('main').inert=true;window.SLSHost.ready=loadRecordStore();
