@@ -121,7 +121,7 @@ $('resumeLesson').onclick=()=>{const i=L.findIndex(l=>l.id===media().selected);i
 $('lessonNotes').addEventListener('input',()=>{const p=progress(L[lessonIndex]);p.notes=$('lessonNotes').value.slice(0,10000);p.updated=Date.now();save(false)});
 $('saveLessonNotes').onclick=()=>{const l=L[lessonIndex],p=progress(l);p.notes=$('lessonNotes').value;p.updated=Date.now();if(save(false))H.announce('سبق کے ذاتی نوٹس محفوظ ہو گئے۔')};
 $('quizSubmit').onclick=()=>{const l=L[lessonIndex],p=progress(l);if(answer<0){$('quizResult').textContent='پہلے جواب منتخب کریں۔';return}p.attempts++;p.updated=Date.now();p.selected=answer;const correct=answer===l.answer;if(correct)p.done=true;save(false);dashboard();lessonList();$('quizResult').textContent=(correct?'درست جواب ✓ — سبق مکمل۔ ':'دوبارہ کوشش کریں۔ ')+l.explanation};
-$('lessonAudioNew').onclick=()=>{const l=L[lessonIndex];try{localStorage.setItem('studio.learning.transfer.v1',l.title+'\n\n'+l.body+'\n\nعملی مشق: '+l.exercise);location.href='index.html?learning=1'}catch{H.announce('آڈیو منتقلی ممکن نہیں؛ عبارت کاپی کریں۔',true)}};
+$('lessonAudioNew').onclick=()=>{const l=L[lessonIndex];try{localStorage.setItem('studio.learning.transfer.v1',l.title+'\n\n'+l.body+'\n\nعملی مشق: '+l.exercise);location.href='audio.html?learning=1'}catch{H.announce('آڈیو منتقلی ممکن نہیں؛ عبارت کاپی کریں۔',true)}};
 $('lessonChat').onclick=()=>{const l=L[lessonIndex];const promptText='مجھے یہ سبق آسان اردو میں مزید سمجھائیں، اصل حوالوں کے ساتھ۔ موضوع: '+l.title+'\n'+l.body+'\nعملی مشق: '+l.exercise;const w=window.open('https://chatgpt.com/?q='+encodeURIComponent(promptText),'_blank','noopener,noreferrer');};
 window.SLSMediaUI={render,view};render();if(!$('lesson').hidden)view('lesson');
 })();

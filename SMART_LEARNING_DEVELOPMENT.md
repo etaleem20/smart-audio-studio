@@ -1,4 +1,4 @@
-# Smart Learning Studio — preview 0.3
+# Smart Learning Studio — preview 0.4
 Separate preview; open `studio.html`. The 14 original files remain byte-for-byte unchanged. No bookmark export, private URL collection, credentials, or personal progress is committed.
  
 ## Current features
@@ -15,3 +15,10 @@ API path: `/api/youtube`. If either secret is absent the endpoint returns 503. N
  
 ## Privacy and limitations
 Personal bookmark imports, notes and progress remain in the user's current browser; different hostnames do not share this state. Export a JSON backup before migration or clearing browser data. The prior 12 lesson flags are read from the original storage on the same hostname; original storage remains unchanged. API configuration, remaining source-by-source verification, further depth for the nine-category curriculum, cross-device sync, and cross-device acceptance tests remain separate tasks. ChatGPT gets only the lesson text when its button is clicked; no API charge or Plus API entitlement is assumed.
+
+## Preview 0.4 — paragraph navigation and source starter
+- The original 14 files remain byte-for-byte intact. The enhanced independent `audio.html` and `audio-nav-app.js` reuse the same text normalization, device speech, local synthesis, original settings and saved-text storage. Learning Studio links use this enhanced audio route.
+- A segmented paragraph range slider, exact number jump and previous/next controls show the selected paragraph and start device or local playback at that paragraph. While playing, seeking restarts at the selected paragraph; while paused or stopped it previews the selected text before Listen. Local synthesis may require buffering again. Position is not presented as the number of paragraphs actually heard. The whole-document and selected-section navigation use the same paragraph plan.
+- The owner-private hosted Site has a sanitized, one-click starter inventory drawn from the 281 original bookmarks (253 unique; 28 duplicates); 199 selected by title/URL review, 24 held for research, 30 excluded. Among selected entries: 45 individual videos, 61 channels, one playlist and 92 web pages. No raw export, private folder names, query strings, account links, credentials or personal progress is in the hosted starter. The public GitHub source keeps an empty optional data placeholder, not this personal starter inventory.
+- Import is additive and deduplicates existing resources; all 48 lessons, previous completion, personal notes and group/video progress remain. Selection is preliminary; 24 held items and full content/language verification remain pending. The 61 channel and one playlist records are references, not a fetched full inventory. The official YouTube API is still not configured on this hosted version.
+- Browser QA on an isolated origin verified 199 imported rows, preserved existing 1/48 completion, then 30-paragraph input, jump to #10, next #11 and range navigation to #5. Mocked device/local engine tests verify that playback starts exactly at the chosen paragraph and restarts correctly when seeking. Real-device audio quality and buffering must still be verified by the user.

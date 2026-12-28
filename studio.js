@@ -41,7 +41,10 @@ function omit(x){const u=asURL(x.url);if(!u)return true;const h=u.hostname.repla
  if(/youtube/.test(h)&&(/^(\(\d+\)\s*)?Binance\s*-\s*YouTube$/i.test(x.title)||/\/(@binance|@binanceofficial)(\/|$)/i.test(p)))return true;
  return false;
 }
-function classify(x){const t=(x.title+' '+x.folder+' '+asURL(x.url)?.hostname).toLowerCase();
+function classify(x){const title=String(x.title||'').toLowerCase();const t=(x.title+' '+x.folder+' '+asURL(x.url)?.hostname).toLowerCase();
+ if(/full episodes|drama series in english|jimmy fallon|story recapped|english listening/.test(title))return 'listening';
+ if(/ai automation|artificial intelligence|modern ai|irfan malik|generative ai|youtube automation.*ai/.test(title))return 'ai';
+ if(/business basics|business model|accountent|harvard university|stanford graduate|tax notices/.test(title))return 'general';
  if(/glassnode|cryptoquant|coinglass|santiment|bitcoinmagazinepro|mango research|benjamin cowen|arkham|on.chain|fear & greed|etf flow|farside/.test(t))return 'onchain';
  if(/psx|sarmaaya|mufap|ktrade|investkaar|stock market|stock exchange|stock investing/.test(t))return 'stocks';
  if(/solidity|blockchain developer|dapp university|code eater|web3|defillama|bscscan|chainlist|remix\.ethereum|blockchain|proof.of.stake|smart contract/.test(t))return 'blockchain';
@@ -62,6 +65,22 @@ let db=validateState(readJSON(KEY,blank()))||blank();
 function announce(t,bad=false){$('notice').textContent=t;$('notice').classList.toggle('error',bad)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{announce('مقامی ریکارڈ محفوظ نہیں ہو سکا؛ بیک اپ ڈاؤن لوڈ کریں۔',true);return false}}
 function add(raw){let unique=new Map;for(const x of raw){const id=key(x.url);if(id&&!unique.has(id))unique.set(id,x)}const existing=new Set(db.items.map(x=>x.id));let excluded=0,added=0;for(const x of unique.values()){const y=cleanItem(x);if(!y){excluded++;continue}if(existing.has(y.id))continue;existing.add(y.id);db.items.push(y);SLSMedia.importLink(db.media,y);added++}db.lastImport={raw:raw.length,unique:unique.size,excluded,added};const ok=save();pages={library:1,listening:1,extended:1};renderAll();if(ok)announce('درآمد مکمل: '+added+' نئے لنکس محفوظ ہوئے۔ ذاتی یا الگ منصوبوں کے '+excluded+' منفرد لنکس شامل نہیں کیے گئے۔');}
+// The curated starter is optional: the private Site supplies it; the public source tree has no personal bookmark snapshot.
+function starterKey(url){const ref=SLSMedia.youtube(url);if(ref)return ref.kind+':'+(ref.kind==='channel'&&ref.type==='handle'?ref.id.toLowerCase():ref.id);const u=asURL(url);if(!u)return '';u.search='';u.hash='';return key(u.href)}
+function starterSummary(){
+ const dataset=window.SLSBookmarkStarter,valid=dataset&&Array.isArray(dataset.items)&&dataset.items.length;
+ $('starterPanel').hidden=!valid;if(!valid)return;
+ const existing=new Set(db.items.map(x=>starterKey(x.url)));const remaining=dataset.items.filter(x=>!existing.has(starterKey(x.url))).length;
+ $('starterSummary').textContent=dataset.raw+' اصل بک مارکس · '+dataset.unique+' منفرد · '+dataset.selected+' منتخب · '+dataset.held+' مزید تحقیق · '+dataset.excluded+' خارج';
+ $('starterState').textContent=remaining?remaining+' نئے شامل کیے جا سکتے ہیں':'تمام منتخب اندراجات موجود ہیں';
+ $('importStarter').disabled=!remaining;
+}
+function importStarter(){
+ const dataset=window.SLSBookmarkStarter;if(!dataset||!Array.isArray(dataset.items))return;
+ const existing=new Set(db.items.map(x=>starterKey(x.url)));let added=0;
+ for(const x of dataset.items){const y=cleanItem(x);if(!y)continue;const k=starterKey(y.url);if(existing.has(k))continue;existing.add(k);db.items.push(y);SLSMedia.importLink(db.media,y);added++}
+ db.lastImport={raw:dataset.raw,unique:dataset.unique,excluded:dataset.excluded,added};const ok=save();pages={library:1,listening:1,extended:1};renderAll();if(ok)announce(added+' منتخب نئے اندراجات محفوظ ہوئے۔ موجودہ اسباق، نوٹس، ویڈیو ریکارڈ اور پرانے ذرائع برقرار ہیں۔');
+}
 function decodeHtml(s){return s.replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,(m,k)=>{if(k[0]==='#'){const n=k[1].toLowerCase()==='x'?parseInt(k.slice(2),16):parseInt(k.slice(1),10);try{return String.fromCodePoint(n)}catch{return m}}return ({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '})[k.toLowerCase()]||m})}
 function parseBookmarks(text){
  // Netscape bookmark exports use H3 folders and nested DL lists. Parse only data tags; no imported markup is executed.
@@ -84,12 +103,13 @@ function collection(where,arr,countId,captionId,prevId,nextId,prefix){const page
 function list(){const q=$('search').value.toLowerCase().trim(),c=$('categoryFilter').value,s=$('stateFilter').value;collection('library',db.items.filter(x=>(c==='all'||x.category===c)&&visibleStatus(x,s)&&($('reviewFilter').value==='all'||x.review===$('reviewFilter').value)&&(!q||[x.title,x.url,x.folder,x.sourceNotes].join(' ').toLowerCase().includes(q))),'listCount','pageLabel','prev','next','items')}
 function extended(){collection('extended',db.items.filter(x=>x.kind==='web'&&x.extended&&x.status!=='archived'),'extCount','epage','eprev','enext','extItems')}
 function home(){const old=readJSON(LEGACY,{}),done=new Set(Array.isArray(old.done)?old.done.filter(x=>Number.isInteger(x)&&x>=0&&x<12):[]);$('metricLinks').textContent=db.items.length;$('metricImport').textContent=db.lastImport?db.lastImport.raw+' درآمدی · '+db.lastImport.unique+' منفرد':'بک مارکس درآمد کریں';$('metricLessons').textContent=done.size+' / 12';$('metricWatched').textContent=SLSMedia.counts(db.media,Object.keys(db.media.videos)).done;$('lessonProgress').value=done.size;$('lessonPercent').textContent=Math.round(done.size/12*100)+'%';const i=lessonTitles.findIndex((t,j)=>!done.has(j));$('nextLesson').textContent=i<0?'ابتدائی نصاب مکمل':lessonTitles[i];$('nextDescription').textContent=i<0?'تمام تعارفی اسباق مکمل ہو گئے۔':('سبق '+(i+1)+' از 12 — موجودہ ابتدائی ماڈیول');}
-function renderAll(){home();list();extended();if(window.SLSMediaUI)window.SLSMediaUI.render();$('importSummary').textContent=db.lastImport?'آخری درآمد: '+db.lastImport.raw+' لنکس، '+db.lastImport.unique+' منفرد، '+db.lastImport.excluded+' خارج، '+db.lastImport.added+' نئے محفوظ۔':''}
+function renderAll(){home();list();extended();starterSummary();if(window.SLSMediaUI)window.SLSMediaUI.render();$('importSummary').textContent=db.lastImport?'آخری درآمد: '+db.lastImport.raw+' لنکس، '+db.lastImport.unique+' منفرد، '+db.lastImport.excluded+' خارج، '+db.lastImport.added+' نئے محفوظ۔':''}
 function navigate(v){if(!['home','academy','library','listening','extended','settings','lesson'].includes(v))return;view=v;document.querySelectorAll('.view').forEach(e=>e.hidden=e.id!==v);document.querySelectorAll('nav [data-view]').forEach(e=>{if(e.dataset.view===v)e.setAttribute('aria-current','page');else e.removeAttribute('aria-current')});document.title='Smart Learning Studio — '+$(v).querySelector('h1').textContent;history.replaceState(null,'','#'+v);window.scrollTo({top:0,behavior:'instant'});renderAll();if(window.SLSMediaUI)window.SLSMediaUI.view(v)}
 const categorySelect=$('categoryFilter');for(const [v,t] of [['all','تمام موضوعات'],...categories.map(x=>x.slice(0,2))]){const o=node('option',t);o.value=v;categorySelect.append(o)}
 
 document.querySelectorAll('[data-view]').forEach(e=>e.addEventListener('click',()=>navigate(e.dataset.view)));
 $('today').textContent=new Intl.DateTimeFormat('ur-PK',{dateStyle:'medium'}).format(new Date());
+$('importStarter').addEventListener('click',importStarter);
 $('urlForm').addEventListener('submit',e=>{e.preventDefault();const raw=$('urlInput').value.split(/\s+/).filter(Boolean).map(url=>({url,title:asURL(url)?.hostname||url,folder:'دستی'}));if(!raw.length||!raw.some(x=>asURL(x.url))){announce('درست ویب لنک شامل کریں۔',true);return}add(raw);$('urlInput').value=''});
 $('bookmarkFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('فائل بہت بڑی ہے');const raw=parseBookmarks(await f.text());if(!raw.length)throw Error('کوئی درست لنک نہیں ملا');add(raw)}catch(err){announce('درآمد نہیں ہوئی: '+err.message,true)}finally{e.target.value=''}});
 $('legacyImport').addEventListener('click',()=>{const old=readJSON(LEGACY,{});const raw=Array.isArray(old.raw)?old.raw:[];if(!raw.length){announce('اس براؤزر میں ابتدائی ماڈیول کا درآمدی ریکارڈ دستیاب نہیں۔',true);return}add(raw)});
