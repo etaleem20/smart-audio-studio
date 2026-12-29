@@ -1,0 +1,16 @@
+/* User-controlled text handoff to ChatGPT, without API usage or automatic submission. */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.SLSTutor=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const modes={explain:'آسان اردو میں مرحلہ وار سمجھائیں، اہم انگریزی اصطلاحات ساتھ رکھیں اور مختصر عددی یا عملی مثال دیں۔',question:'میرے مخصوص سوال کا جواب دیں، غلط فہمی کی نشاندہی کریں اور ضرورت پر ایک وضاحتی سوال پوچھیں۔',practice:'فرضی ڈیٹا یا غیر مالی عملی مشق دیں، پہلے حل نہ بتائیں، میرے جواب پر رہنمائی کریں۔',quiz:'ایک وقت میں ایک مختصر سوال پوچھیں، میرے جواب کے بعد وضاحت دیں۔',sources:'دیے گئے اصل حوالوں کی مدد سے دعوے جانچیں؛ جو حوالہ کھول نہ سکیں اسے واضح کریں، کوئی حوالہ نہ گھڑیں۔'};
+function prompt({lesson,mode='explain',question='',notes=''}){const parts=['آپ میرے Smart Learning Studio کے معاون استاد ہیں۔',modes[mode]||modes.explain,'مقصد علم اور سمجھ ہے، ذاتی سرمایہ کاری کی سفارش یا یقینی منافع نہیں۔ غیرمصدقہ بات، موجودہ مارکیٹ ڈیٹا اور تاریخی مثال کو الگ رکھیں۔'];if(lesson){parts.push('موضوع: '+lesson.title,'سبق:\n'+lesson.body,'عملی مشق: '+lesson.exercise);const refs=(lesson.refs||[]).map(r=>r.title+' — '+r.url);if(!refs.length&&lesson.source)refs.push(lesson.source);if(refs.length)parts.push('اصل حوالہ جات:\n'+refs.join('\n'))}if(question.trim())parts.push('میرا سوال:\n'+question.trim());if(notes.trim())parts.push('میرے منتخب کردہ نوٹس:\n'+notes.trim());return parts.join('\n\n')}
+return {modes,prompt};
+});
+if(typeof document!=='undefined')(()=>{
+const $=id=>document.getElementById(id),d=$('tutorDialog');let lesson=null,notes='';
+function update(){ $('tutorPreview').value=SLSTutor.prompt({lesson,mode:$('tutorMode').value,question:$('tutorQuestion').value,notes:$('tutorIncludeNotes').checked?notes:''});$('tutorStatus').textContent='';}
+function open(l=null,n=''){lesson=l;notes=n;$('tutorContext').textContent=l?'موجودہ سبق: '+l.title:'عمومی تعلیمی سوال';$('tutorQuestion').value='';$('tutorMode').value=l?'explain':'question';$('tutorIncludeNotes').checked=false;$('tutorNotesLabel').hidden=!notes.trim();update();d.showModal()}
+async function copy(){try{await navigator.clipboard.writeText($('tutorPreview').value);$('tutorStatus').textContent='پیغام کاپی ہو گیا۔ ChatGPT میں پیسٹ کر کے بھیجیں۔';return true}catch{$('tutorPreview').focus();$('tutorPreview').select();$('tutorStatus').textContent='خود کاپی کریں (Ctrl/Cmd+C یا موبائل کاپی)۔';return false}}
+$('tutorHome').onclick=()=>open();$('tutorClose').onclick=()=>d.close();$('tutorMode').onchange=update;$('tutorQuestion').oninput=update;$('tutorIncludeNotes').onchange=update;$('tutorCopy').onclick=copy;
+$('tutorOpen').onclick=()=>{const v=$('tutorPreview').value,privateText=$('tutorIncludeNotes').checked||!!$('tutorQuestion').value.trim()||v!==SLSTutor.prompt({lesson,mode:$('tutorMode').value});const url=!privateText&&encodeURIComponent(v).length<6000?'https://chatgpt.com/?q='+encodeURIComponent(v):'https://chatgpt.com/';if(url.endsWith('/'))copy();window.open(url,'_blank','noopener,noreferrer');if(!url.endsWith('/'))$('tutorStatus').textContent='نیا ChatGPT ٹیب کھولا گیا۔ اگر پیغام خود ظاہر نہ ہو تو کاپی کر کے پیسٹ کریں۔'};
+window.SLSTutorUI={open};
+})();

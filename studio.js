@@ -131,10 +131,33 @@ $('bookmarkFile').addEventListener('change',async e=>{const f=e.target.files[0];
 $('legacyImport').addEventListener('click',()=>{const old=readJSON(LEGACY,{});const raw=Array.isArray(old.raw)?old.raw:[];if(!raw.length){announce('اس براؤزر میں ابتدائی ماڈیول کا درآمدی ریکارڈ دستیاب نہیں۔',true);return}add(raw)});
 for(const id of ['search','categoryFilter','stateFilter','reviewFilter'])$(id).addEventListener(id==='search'?'input':'change',()=>{pages.library=1;list()});;
 for(const [prev,next,which,fn] of [['prev','next','library',list],['eprev','enext','extended',extended]]){ $(prev).addEventListener('click',()=>{pages[which]--;fn()});$(next).addEventListener('click',()=>{pages[which]++;fn()});}
-$('backup').addEventListener('click',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='smart-learning-local-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
-$('restore').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>100*1024*1024)throw Error('فائل بہت بڑی ہے');const next=validateState(JSON.parse(await f.text()));if(!next)throw Error('غلط بیک اپ فارمیٹ');if(!confirm('موجودہ نئے آزمائشی ریکارڈ کی جگہ بیک اپ بحال کریں؟ سابقہ آڈیو اسٹوڈیو محفوظ رہے گا۔'))return;db=next;const ok=save();renderAll();if(ok)announce('بیک اپ بحال ہو گیا۔')}catch(err){announce('بحالی ناکام: '+err.message,true)}finally{e.target.value=''}});
+// A separate recovery slot protects the pre-import record; the original audio store is untouched.
+const ROLLBACK=KEY+'.rollback';
+function portableRecord(){
+ const d=JSON.parse(JSON.stringify(db)),done=readJSON(LEGACY,{}).done;
+ if(Array.isArray(done))for(const l of window.SLSLessons||[])if(Number.isInteger(l.legacyIndex)&&done.includes(l.legacyIndex)){d.media.lessonProgress[l.id]={...(d.media.lessonProgress[l.id]||{}),done:true}}
+ return validateState(d)
+}
+async function storeRecovery(previous){
+ const raw=JSON.stringify(previous);try{if(recordStore){await recordStore.put(raw,'rollback');try{localStorage.removeItem(ROLLBACK)}catch{}return true}}catch{return false}
+ try{localStorage.setItem(ROLLBACK,raw);return true}catch{return false}
+}
+async function recovery(){
+ try{if(recordStore){const x=await recordStore.get('rollback');if(x)return validateState(JSON.parse(x))}}catch{}
+ return validateState(readJSON(ROLLBACK,null))
+}
+async function applyTransfer(next,mode){
+ if(window.SLSMediaUI?.isBusy())throw Error('چینلز کی درآمد پہلے روکیں یا مکمل ہونے دیں۔');
+ const clean=validateState(next);if(!clean)throw Error('ریکارڈ درست نہیں');
+ const before=JSON.parse(JSON.stringify(db)),candidate=mode==='merge'?validateState(SLSTransfer.merge(portableRecord(),clean)):clean;
+ if(!candidate)throw Error('ریکارڈ نہیں مل سکا');
+ if(!await storeRecovery(before))throw Error('پرانا ریکارڈ محفوظ کرنے کی جگہ نہیں؛ کوئی تبدیلی نہیں ہوئی۔');
+ db=candidate;SLSMedia.expireMetadata(db.media);
+ if(!await checkpoint()){db=before;await checkpoint();throw Error('نیا ریکارڈ محفوظ نہ ہو سکا؛ سابقہ ریکارڈ برقرار رکھنے کی کوشش کی گئی۔')}
+ renderAll();window.SLSMediaUI?.restore?.();return true
+}
 window.addEventListener('storage',e=>{if(e.key===LEGACY)home();if(e.key===KEY){const next=validateState(readJSON(KEY,blank()));if(next&&(next.savedAt||0)>(db.savedAt||0)){db=next;renderAll()}}});
-window.SLSHost={get db(){return db},save,checkpoint,announce,navigate,renderAll,readJSON,categories,lessonTitles};
+window.SLSHost={get db(){return db},save,checkpoint,announce,navigate,renderAll,readJSON,categories,lessonTitles,validateState,portableRecord,applyTransfer,recovery};
 navigate(['home','study','academy','library','listening','extended','settings','lesson'].includes(location.hash.slice(1))?location.hash.slice(1):'home');
 
 document.querySelector('main').inert=true;window.SLSHost.ready=loadRecordStore();
