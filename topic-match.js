@@ -3,6 +3,21 @@
 'use strict';
 // Narrow phrases, deliberately excluding ambiguous standalone words (news, index, wallet, gas, trust, research).
 const terms={
+'fin-inflation':'consumer price index|core cpi|inflation rate|cpi inflation|افراط زر|قوت خرید',
+'fin-vix':'vix index|volatility index|implied volatility|realized volatility|مارکیٹ اتار چڑھاؤ',
+'fin-debt':'national debt|budget deficit|debt to gdp|treasury debt|قومی قرض|بجٹ خسارہ',
+'crypto-heatmap':'crypto bubbles|market heatmap|crypto heatmap|all time high|کرپٹو ببلز|ہیٹ میپ',
+'crypto-halving':'bitcoin halving|block subsidy|halving countdown|btc halving|بٹ کوائن ہالونگ|بٹ کوائن ہالوِنگ',
+'crypto-news':'crypto news verification|sponsored article|crypto rumor|news source|خبر افواہ|اصل اعلان',
+'chain-dex':'dex screener|dexscreener|liquidity pool|token pair|pair address|ڈی ایکس اسکرینر|لیکویڈیٹی پول',
+'chain-fees':'defillama fees|protocol revenue|defi fees|supply side revenue|پروٹوکول فیس|ڈی فائی آمدن',
+'onchain-mvrv':'mvrv|realized cap|realized capitalization|market value realized value|ریئلائزڈ کیپ',
+'onchain-social':'santiment|social volume|social data|crypto social sentiment|سینٹیمنٹ|سوشل والیوم',
+'onchain-weekly':'glassnode research|week onchain|week on chain|on chain report|آن چین رپورٹ|گلاس نوڈ رپورٹ',
+'stocks-filings':'psx financial announcements|earnings per share|financial results|مالی اعلانات|فی شیئر منافع',
+'ai-vision':'computer vision|machine translation|optical character recognition|ai translation|مشینی ترجمہ|تصویر کی شناخت',
+'security-hash':'hash function|sha 256|sha256|encryption hashing|file integrity|ہیش فنکشن|رمز بندی',
+
 'intro-1':'what is money|history of money|beginnings of money|functions of money|money and trust|پیسہ کیا|پیسے کی تاریخ|پیسے کے افعال|پیسہ اور اعتماد',
 'fin-assets':'financial markets|financial market|asset class|asset classes|types of markets|capital market|مالیاتی مارکیٹ|مالیاتی منڈی|اثاثوں کی اقسام',
 'intro-3':'forex|foreign exchange|currency pair|currency pairs|eur usd|فاریکس|کرنسی جوڑے|फॉरेक्स',
