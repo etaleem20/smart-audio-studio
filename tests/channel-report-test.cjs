@@ -1,0 +1,15 @@
+const A=require('node:assert/strict'),M=require('../media-model.js'),K=require('../keyless-import.js'),T=require('../transfer-model.js');
+const m=M.blank(),ids=['abcdefghijk','abcdefghij2','abcdefghij3','abcdefghij4','abcdefghij5','abcdefghij6'];
+const c=M.group(m,'channel','@test'),p=M.group(m,'playlist','PLone'),q=M.group(m,'playlist','PLtwo'),other=M.group(m,'playlist','PLother',{scope:'listening'});
+c.playlists=[p.id,q.id,p.id,other.id,'playlist:PLmissing'];M.attach(m,c,ids[0]);M.attach(m,c,ids[1]);M.attach(m,p,ids[0]);M.attach(m,p,ids[2]);M.attach(m,q,ids[2]);M.attach(m,q,ids[3]);M.attach(m,other,ids[5]);q.state='paused';
+m.videos[ids[0]].state='done';m.videos[ids[0]].language='ur';m.videos[ids[0]].languageManual=true;m.videos[ids[1]].state='started';m.videos[ids[1]].position=34;m.videos[ids[1]].language='en';m.videos[ids[1]].languageManual=true;m.videos[ids[2]].note='kept';m.videos[ids[3]].languageManual=true;
+const inv=M.groupInventory(m,c);A.deepEqual(inv.knownIds,ids.slice(0,4));A.deepEqual(inv.activeIds,ids.slice(0,3));A.equal(inv.inactiveOnly,1);A.equal(inv.children.length,2);A.equal(inv.unlinked,2);
+const report=M.audit(m,inv.knownIds);A.equal(report.total,4);A.equal(report.done,1);A.equal(report.remaining,3);A.equal(report.started,1);A.equal(report.unknown,2);A.equal(report.classifiable,1);A.equal(report.missingTitle,4);
+let queue=M.queueStart(m,inv.knownIds,{groupId:c.id});A.deepEqual(queue.ids,ids.slice(1,3));A.equal(queue.current,ids[1]);p.state='archived';A.equal(M.queueStats(m).excluded,1);p.state='active';
+A.equal(M.classifyUnknown(m,inv.knownIds.concat(ids[2]),'en',123),1);A.equal(m.videos[ids[0]].language,'ur');A.equal(m.videos[ids[2]].language,'en');A.equal(m.videos[ids[2]].note,'kept');A.equal(m.videos[ids[3]].language,'unknown');A.equal(m.videos[ids[1]].position,34);
+let k=K.apply(m,K.read('Identified video https://youtu.be/'+ids[2]+'\nhttps://youtu.be/'+ids[4]).rows,{scope:'education',groupId:p.id});A.equal(k.added,1);A.equal(p.keylessLastCount,2);A.ok(p.keylessAt>0);A.equal(M.filter(m,ids,{titleState:'known'})[0].id,ids[2]);A.equal(M.filter(m,ids,{titleState:'missing'}).length,5);
+A.equal(M.groupInventory(m,c).knownIds.length,5);A.equal(M.groupInventory(m,c).activeIds.length,4);
+let copy=M.validate(JSON.parse(JSON.stringify(m)));A.equal(copy.groups[p.id].keylessAt,p.keylessAt);A.equal(copy.groups[p.id].keylessLastCount,2);A.deepEqual(M.groupInventory(copy,copy.groups[c.id]).knownIds,M.groupInventory(m,c).knownIds);A.equal(copy.videos[ids[2]].language,'en');
+const older=M.validate(copy);older.groups[p.id].keylessAt=1;older.groups[p.id].keylessLastCount=1;
+const merged=T.merge({schema:1,items:[],media:older,lastImport:null},{schema:1,items:[],media:copy,lastImport:null});A.equal(merged.media.groups[p.id].keylessLastCount,2);A.equal(merged.media.groups[p.id].keylessAt,p.keylessAt);
+console.log('PASS: channel + playlist unique rollup, shared memberships, inactive and cross-scope exclusions, language/unknown-title audit, group queue, protected bulk classification, keyless import timestamp and backup merge');
