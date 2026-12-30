@@ -18,7 +18,7 @@ function merge(a,b){
  m.lessonProgress=map(am.lessonProgress,bm.lessonProgress,(x,y)=>({...((y.updated||0)>(x.updated||0)?y:x),done:x.done||y.done,attempts:max(x.attempts,y.attempts),primaryVideo:x.primaryVideo||y.primaryVideo,notes:notes(x.notes,y.notes,10000)}));
  m.daily=map(am.daily,bm.daily,max);
  const s=m.study,as=am.study,bs=bm.study;
- s.days=map(as.days,bs.days,(x,y)=>({...x,completed:union(x.completed,y.completed),reviewed:union(x.reviewed,y.reviewed),reviewPassed:union(x.reviewPassed,y.reviewPassed),manual:map(x.manual,y.manual,max),timer:map(x.timer,y.timer,max),video:map(x.video,y.video,max),attempts:max(x.attempts,y.attempts),correct:max(x.correct,y.correct)}));
+ s.days=map(as.days,bs.days,(x,y)=>({...x,note:notes(x.note,y.note,4000),completed:union(x.completed,y.completed),reviewed:union(x.reviewed,y.reviewed),reviewPassed:union(x.reviewPassed,y.reviewPassed),manual:map(x.manual,y.manual,max),timer:map(x.timer,y.timer,max),video:map(x.video,y.video,max),attempts:max(x.attempts,y.attempts),correct:max(x.correct,y.correct)}));
  s.reviews=map(as.reviews,bs.reviews,(x,y)=>y.lastDay>x.lastDay||(y.lastDay===x.lastDay&&y.lastResult==='pass'&&x.lastResult!=='pass')?y:x);
  if(!out.lastImport)out.lastImport=copy(b.lastImport);if(!m.selected)m.selected=bm.selected;if(!m.listeningQueue&&bm.listeningQueue)m.listeningQueue=copy(bm.listeningQueue);
  return out
