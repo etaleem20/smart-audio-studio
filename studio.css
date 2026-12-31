@@ -31,3 +31,16 @@
 .notebook-meta{display:flex;gap:8px;flex-wrap:wrap}
 .notebook-body{white-space:pre-wrap;line-height:1.85;unicode-bidi:plaintext;overflow-wrap:anywhere;margin:12px 0}
 #notebookEditText{width:100%;white-space:pre-wrap;line-height:1.8}
+
+/* Independent practice */
+#practiceSetup .filters label{display:grid;gap:5px;flex:1;min-width:150px}
+#practiceBar{width:100%;margin-block:12px}
+.practice-choices{border:0;padding:0;margin:14px 0;display:grid;gap:8px}
+.practice-option{display:flex;align-items:center;gap:12px;border:1px solid #b9c7d2;border-radius:9px;padding:12px;cursor:pointer}
+.practice-option input{width:18px;height:18px;flex:none}
+.practice-option[data-result="correct"]{border-color:#18814b;background:#e9f8ef;color:#135b34}
+.practice-option[data-result="wrong"]{border-color:#ba4949;background:#fbe9e9;color:#7b2727}
+.practice-feedback{line-height:1.8;min-height:24px}
+.practice-score{font-size:1.4rem;font-weight:bold}
+.practice-history-row,.practice-mistake{border-top:1px solid #c9d6e0;padding:12px 0}
+.practice-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
