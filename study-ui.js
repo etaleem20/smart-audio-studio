@@ -52,5 +52,5 @@ $('manualDate').onchange=manualBalance;
 function manualChange(remove){const k=$('manualKind').value,num=Number($('manualMinutes').value),d=$('manualDate').value;if(!S.validDay(d)||d>nowDay()){H.announce('درست موجودہ یا سابقہ تاریخ منتخب کریں۔',true);return}if(!S.KINDS.includes(k)||!Number.isFinite(num)||num<1||num>180){H.announce('1 سے 180 منٹ درج کریں۔',true);return}if(remove){if(!(media().study.days[d]?.manual[k]>0)){H.announce('اس تاریخ اور قسم میں دستی وقت موجود نہیں۔',true);return}S.removeManual(media().study,d,k,num*60)}else S.add(media().study,d,'manual',k,num*60);save();render();$('manualMinutes').value='';H.announce(fmt(d)+' کا دستی وقت '+(remove?'درست کر دیا گیا۔':'محفوظ ہو گیا۔'))}
 $('manualTimeForm').onsubmit=e=>{e.preventDefault();manualChange(false)};$('manualUndo').onclick=()=>manualChange(true);
 $('lessonTimer').onclick=startTimer;
-window.SLSStudyUI={render,pauseTimer,timerStatus};Promise.resolve(H.ready).then(render);render();let lastDate=nowDay();setInterval(()=>{const next=nowDay();if(next!==lastDate){lastDate=next;render()}},60000);
+window.SLSStudyUI={render,pauseTimer,timerStatus,openJournal(d){H.navigate("study");selectJournal(d,true)}};Promise.resolve(H.ready).then(render);render();let lastDate=nowDay();setInterval(()=>{const next=nowDay();if(next!==lastDate){lastDate=next;render()}},60000);
 })();
