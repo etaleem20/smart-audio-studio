@@ -44,3 +44,5 @@
 .practice-score{font-size:1.4rem;font-weight:bold}
 .practice-history-row,.practice-mistake{border-top:1px solid #c9d6e0;padding:12px 0}
 .practice-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+.source-review-row{padding:.75rem 0;border-bottom:1px solid var(--line,#ddd);overflow-wrap:anywhere}.source-review-row p{margin:.25rem 0}.source-review-row a{font-weight:600}.panel>summary{cursor:pointer}

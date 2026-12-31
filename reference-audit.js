@@ -321,3 +321,6 @@ window.SLSReferenceAudit={
     "method": "search"
   }
 };
+
+// Source excerpt review for the final expansion; earlier audit evidence remains unchanged.
+Object.assign(window.SLSReferenceAudit,window.SLSFinalSourceAudit||{});
